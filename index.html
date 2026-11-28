@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Schmankerl</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Schmankerl">
+<meta name="theme-color" content="#9c2f1c">
+<style>
+:root{--bg:#f7f1e7;--karte:#fffdf9;--text:#2a1f18;--leise:#6f6055;--linie:#e6dacb;--rot:#9c2f1c;--auf-rot:#fff;--hell:#f1e4d3}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1512;--karte:#27201b;--text:#f3ebe2;--leise:#b9aa9c;--linie:#43372e;--rot:#e4795f;--auf-rot:#1b1512;--hell:#362b23}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.4 -apple-system,system-ui,sans-serif;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--rot);outline-offset:2px}
+header,main{max-width:900px;margin:0 auto;padding:0 16px}
+header{display:flex;flex-direction:column;align-items:center;padding-top:calc(10px + env(safe-area-inset-top))}
+h1{margin:0 0 6px;line-height:0}
+h2{font-size:18px;margin:0 0 8px}
+h2 small,small{color:var(--leise);font-weight:400;font-size:14px}
+h3{font-family:ui-serif,Georgia,serif;font-size:21px;margin:24px 0 10px}
+#status{color:var(--leise);font-size:13px}
+.tag{background:var(--karte);border:1px solid var(--linie);border-radius:16px;padding:12px;margin-bottom:10px}
+.tag.heute{border:2px solid var(--rot)}
+.eintrag{display:flex;align-items:center;gap:4px;margin-bottom:8px}
+.wahl,.liste button{display:flex;align-items:center;gap:12px;text-align:left;flex:1;min-width:0;width:100%}
+.x{width:44px;height:44px;border-radius:50%;color:var(--leise);font-size:22px;flex:none}
+.bild{width:64px;height:64px;border-radius:12px;object-fit:cover;background:var(--hell);display:grid;place-items:center;font-size:30px;flex:none}
+.gross{width:100%;height:auto;aspect-ratio:4/3;font-size:80px;margin-bottom:12px}
+.wahl span:last-child,.liste button span:last-child{display:flex;flex-direction:column;min-width:0}
+.neben{display:block;width:100%;min-height:44px;border:1px dashed var(--linie);border-radius:12px;color:var(--rot);font-weight:600}
+.haupt{background:var(--rot);color:var(--auf-rot);border-radius:12px;min-height:46px;padding:0 18px;font-weight:600}
+.leiste{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px}
+.leiste button{flex:none;min-height:40px;padding:0 14px;border:1px solid var(--linie);border-radius:20px;background:var(--karte)}
+.leiste button[aria-pressed=true]{background:var(--rot);border-color:var(--rot);color:var(--auf-rot)}
+.liste{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px}
+.liste button{background:var(--karte);border:1px solid var(--linie);border-radius:16px;padding:8px;height:100%}
+nav{position:fixed;inset:auto 0 0;display:flex;background:var(--karte);border-top:1px solid var(--linie);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;min-height:60px;font-weight:600;color:var(--leise)}
+nav button[aria-current=page]{color:var(--rot);box-shadow:inset 0 3px var(--rot)}
+dialog{width:min(560px,calc(100% - 20px));max-height:90dvh;border:1px solid var(--linie);border-radius:20px;background:var(--bg);color:var(--text);padding:16px;overscroll-behavior:contain}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+.zu{float:right;width:44px;height:44px;font-size:26px;margin:-6px -6px 0 0}
+.feld{display:block;margin-bottom:12px;font-weight:600}
+input,select{width:100%;min-height:46px;background:var(--karte);border:1px solid var(--linie);border-radius:12px;padding:8px 12px;margin-top:4px}
+.zeile{display:flex;gap:8px;margin-bottom:14px;align-items:flex-end}
+.zeile input{margin:0}
+.tage{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-bottom:16px}
+.tage button{background:var(--karte);border:1px solid var(--linie);border-radius:12px;padding:8px;min-height:54px;display:flex;flex-direction:column}
+.loeschen{color:var(--rot);min-height:44px;margin-left:auto;font-weight:600}
+.code{max-width:380px;margin:30px auto}
+#toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s;width:max-content;max-width:90%}
+#toast.da{opacity:1}
+#update{position:fixed;inset:0 0 auto;z-index:5;display:flex;justify-content:center;align-items:center;gap:12px;background:var(--rot);color:var(--auf-rot);padding:calc(8px + env(safe-area-inset-top)) 12px 8px}
+#update button{border:1px solid;border-radius:10px;padding:6px 12px}
+</style>
+</head>
+<body>
+<header><h1><img src="logo.webp" alt="Schmankerl" width="120" height="120"></h1><span id="status" role="status"></span></header>
+<main id="app">Laden…</main>
+<nav aria-label="Ansicht">
+  <button data-a="ansicht" data-v="woche">Woche</button>
+  <button data-a="ansicht" data-v="gerichte">Gerichte</button>
+</nav>
+<dialog id="dlg" aria-labelledby="dlg-titel"></dialog>
+<div id="toast" role="status"></div>
+
+<script type="module">
+const FIREBASE = {
+  apiKey: "AIzaSyA8CsY5038DUsq1lc3uo_MAn1RwoZuz6G4",
+  authDomain: "schmankerl-cd6c0.firebaseapp.com",
+  projectId: "schmankerl-cd6c0",
+  storageBucket: "schmankerl-cd6c0.firebasestorage.app",
+  messagingSenderId: "744438485540",
+  appId: "1:744438485540:web:7ab1db907fa2df6bedfeb1"
+};
+
+const KATS = {
+  fleisch: ["Fleisch", "🥩"], gefluegel: ["Geflügel", "🍗"], fisch: ["Fisch", "🐟"],
+  fleischlos: ["Fleischlos", "🥦"], kalt: ["Kalt & Gesellig", "🥗"]
+};
+const START = {
+  fleisch: ["Schweinsbraten", "Faschierte Butterschnitzel", "Fleischlaberl mit Püree", "Spaghetti", "Chili con Carne",
+    "Linsen mit Geselchtem und Knödel", "Naturschnitzel mit Reis", "Schweinslungenbraten mit Pfeffersaft", "Hascheehörnchen",
+    "Schinkenfleckerl", "Lasagne", "Reisfleisch", "Gulasch", "Schnitzel", "Cordon Bleu", "Mozzarella im Speckmantel auf Salatbeet",
+    "Spargel-Cordon-Bleu", "Süßkartoffel mit Faschiertem, Feta und Cottagekäse"],
+  gefluegel: ["Hühnercurry", "Chicken Nuggets", "Paprikahendl (Thermomix)", "Hühnergeschnetzeltes mit Reis", "Grillhendl mit Reis"],
+  fisch: ["Gebackener Kabeljau mit Salat", "Gegrillter Lachs mit Erdäpfeln"],
+  fleischlos: ["Erdäpfelgulasch", "Dillsoße", "Spinat mit Rösti und Spiegelei", "Spinatnockerl", "Bowl"],
+  kalt: ["Nudelsalat", "Wurstsalat", "Grillen", "Raclette"]
+};
+const slug = s => s.toLowerCase().replace(/[äöüß]/g, c => ({ä:"ae", ö:"oe", ü:"ue", ß:"ss"})[c]).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const SEED = Object.fromEntries(Object.entries(START).flatMap(([kat, namen]) => namen.map(name => [slug(name), {name, kat}])));
+
+let eigene = {}, plan = {};
+let ansicht = "woche", filter = "alle", naechste = false, gesperrt = false;
+let wahl = null, neuesBild = Promise.resolve(null);
+let speichere;
+
+const app = document.getElementById("app");
+const dlg = document.getElementById("dlg");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+function toast(text){
+  const t = document.getElementById("toast");
+  t.textContent = text; t.classList.add("da");
+  clearTimeout(t.timer);
+  t.timer = setTimeout(() => t.classList.remove("da"), 2800);
+}
+
+function iso(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
+function wochen(){
+  const h = new Date(), bisSonntag = (7 - h.getDay()) % 7;
+  const tag = i => new Date(h.getFullYear(), h.getMonth(), h.getDate() + i);
+  return [
+    Array.from({length: bisSonntag + 1}, (_, i) => tag(i)),
+    Array.from({length: 7}, (_, i) => tag(bisSonntag + 1 + i))
+  ];
+}
+const tagName = d => iso(d) === iso(new Date()) ? "Heute" : d.toLocaleDateString("de-AT", {weekday: "long"});
+const datum = d => d.toLocaleDateString("de-AT", {weekday: "short", day: "numeric", month: "numeric"});
+const ausIso = s => new Date(s + "T12:00");
+
+const gericht = id => ({...SEED[id], ...eigene[id]});
+function alle(){
+  return Object.keys({...SEED, ...eigene}).map(id => ({id, ...gericht(id)}))
+    .filter(g => g.name && !g.geloescht)
+    .sort((a, b) => a.name.localeCompare(b.name, "de"));
+}
+function zuletzt(id){
+  const heute = iso(new Date());
+  const letzter = Object.keys(plan).filter(d => d < heute && (plan[d].a === "g:"+id || plan[d].b === "g:"+id)).sort().pop();
+  if(!letzter) return "noch nie im Plan";
+  const n = Math.round((new Date(heute) - new Date(letzter)) / 864e5);
+  if(n === 1) return "zuletzt gestern";
+  if(n < 14) return `zuletzt vor ${n} Tagen`;
+  if(n < 60) return `zuletzt vor ${Math.floor(n/7)} Wochen`;
+  return `zuletzt vor ${Math.round(n/30.44)} Monaten`;
+}
+
+function bild(g, klasse = ""){
+  return g.bild
+    ? `<img class="bild ${klasse}" src="${esc(g.bild)}" alt="" loading="lazy">`
+    : `<span class="bild ${klasse}" aria-hidden="true">${g.name ? KATS[g.kat]?.[1] ?? "🍽" : "📝"}</span>`;
+}
+
+function uebersicht(aktion){
+  const chips = [["alle", ["Alle"]], ...Object.entries(KATS)].map(([k, [name]]) =>
+    `<button type="button" data-a="filter" data-v="${k}" aria-pressed="${filter === k}">${name}</button>`).join("");
+  const liste = alle().filter(g => filter === "alle" || g.kat === filter).map(g =>
+    `<li><button type="button" data-a="${aktion}" data-id="${esc(g.id)}">${bild(g)}<span><b>${esc(g.name)}</b><small>${esc(KATS[g.kat]?.[0])} · ${zuletzt(g.id)}</small></span></button></li>`).join("");
+  return `<div class="leiste">${chips}</div>` + (liste ? `<ul class="liste">${liste}</ul>` : "<p>Noch kein Gericht in dieser Kategorie.</p>");
+}
+
+function tagKarte(d){
+  const key = iso(d), eintraege = plan[key] ?? {};
+  const zeilen = ["a", "b"].filter(s => eintraege[s]).map(s => {
+    const wert = eintraege[s].slice(2);
+    const g = eintraege[s].startsWith("g:") ? gericht(wert) : null;
+    const name = g ? g.name ?? "Unbekanntes Gericht" : wert;
+    return `<div class="eintrag"><button class="wahl" data-a="waehlen" data-d="${key}" data-s="${s}">${bild(g ?? {})}<span><b>${esc(name)}</b></span></button>
+      <button class="x" data-a="weg" data-d="${key}" data-s="${s}" aria-label="${esc(name)} entfernen">×</button></div>`;
+  });
+  const frei = freierPlatz(key);
+  return `<section class="tag ${key === iso(new Date()) ? "heute" : ""}"><h2>${tagName(d)} <small>${datum(d)}</small></h2>${zeilen.join("")}
+    ${frei ? `<button class="neben" data-a="waehlen" data-d="${key}" data-s="${frei}">+ ${zeilen.length ? "zweites Gericht" : "Gericht"}</button>` : ""}</section>`;
+}
+
+function render(){
+  if(gesperrt) return;
+  document.querySelectorAll("nav button").forEach(b => b.dataset.v === ansicht ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  if(ansicht === "woche"){
+    const [diese, kommende] = wochen();
+    const zeigen = naechste || kommende.some(d => plan[iso(d)]?.a || plan[iso(d)]?.b);
+    app.innerHTML = diese.map(tagKarte).join("") + (zeigen
+      ? "<h3>Nächste Woche</h3>" + kommende.map(tagKarte).join("")
+      : '<button class="neben" data-a="naechste">Nächste Woche dazu</button>');
+  } else {
+    app.innerHTML = '<p><button class="haupt" data-a="bearbeiten">+ Neues Gericht</button></p>' + uebersicht("detail");
+  }
+}
+
+function freierPlatz(key){ return !plan[key]?.a ? "a" : !plan[key]?.b ? "b" : null; }
+
+function oeffne(titel, inhalt){
+  dlg.innerHTML = `<button class="zu" data-a="zu" aria-label="Schließen">×</button><h2 id="dlg-titel">${esc(titel)}</h2>${inhalt}`;
+  if(!dlg.open) dlg.showModal();
+  dlg.scrollTop = 0;
+}
+
+const aktionen = {
+  ansicht: ({v}) => { ansicht = v; filter = "alle"; render(); scrollTo(0, 0); },
+  naechste: () => { naechste = true; render(); },
+  zu: () => dlg.close(),
+  filter: ({v}) => {
+    filter = v;
+    const picker = dlg.open && dlg.querySelector("#picker");
+    if(picker) picker.innerHTML = uebersicht("nimm"); else render();
+  },
+  waehlen: ({d, s}) => {
+    wahl = {d, s}; filter = "alle";
+    const alt = plan[d]?.[s] ?? "";
+    const tag = ausIso(d);
+    oeffne(`${tagName(tag)}, ${datum(tag)}`,
+      `<form id="freitext" class="zeile"><label class="feld" style="flex:1;margin:0">Freier Text
+        <input name="text" required pattern=".*\\S.*" maxlength="80" placeholder="z. B. Reste, bei Oma" value="${alt.startsWith("t:") ? esc(alt.slice(2)) : ""}"></label>
+        <button class="haupt">Eintragen</button></form><div id="picker">${uebersicht("nimm")}</div>`);
+  },
+  nimm: ({id}) => { speichere("plan", wahl.d, {[wahl.s]: "g:" + id}); dlg.close(); },
+  weg: ({d, s}) => speichere("plan", d, {[s]: ""}),
+  detail: ({id}) => {
+    const g = gericht(id);
+    const tage = wochen().flat().map(d => {
+      const key = iso(d), anzahl = ["a", "b"].filter(s => plan[key]?.[s]).length;
+      return `<button data-a="plane" data-id="${esc(id)}" data-d="${key}" ${anzahl === 2 ? "disabled" : ""}><b>${tagName(d)}</b>
+        <small>${datum(d)}${anzahl ? anzahl === 2 ? " · voll" : " · als zweites" : ""}</small></button>`;
+    }).join("");
+    oeffne(g.name, `${bild(g, "gross")}<p><small>${esc(KATS[g.kat]?.[0])} · ${zuletzt(id)}</small></p>
+      <h2>An welchem Tag?</h2><div class="tage">${tage}</div>
+      <button class="neben" data-a="bearbeiten" data-id="${esc(id)}">Gericht bearbeiten</button>`);
+  },
+  plane: ({id, d}) => {
+    const s = freierPlatz(d);
+    dlg.close();
+    if(!s) return toast("Dieser Tag ist schon voll");
+    speichere("plan", d, {[s]: "g:" + id});
+    toast(`Eingetragen: ${datum(ausIso(d))}`);
+  },
+  bearbeiten: ({id}) => {
+    const g = id ? gericht(id) : {kat: "fleisch"};
+    neuesBild = Promise.resolve(null);
+    oeffne(id ? "Gericht bearbeiten" : "Neues Gericht",
+      `<form id="gericht" data-id="${esc(id ?? "")}">
+        <label class="feld">Name <input name="name" required pattern=".*\\S.*" maxlength="80" value="${esc(g.name)}"></label>
+        <label class="feld">Kategorie <select name="kat">${Object.entries(KATS).map(([k, [n]]) => `<option value="${k}" ${g.kat === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+        <div id="vorschau">${g.bild ? bild(g, "gross") : ""}</div>
+        <label class="feld">Foto aufnehmen oder auswählen <input type="file" name="foto" accept="image/*"></label>
+        <div class="zeile"><button class="haupt">Speichern</button>
+        ${id ? `<button type="button" class="loeschen" data-a="loeschen" data-id="${esc(id)}">Löschen</button>` : ""}</div>
+      </form>`);
+  },
+  loeschen: ({id}) => {
+    if(!confirm(`„${gericht(id).name}“ aus der Gerichteliste löschen?`)) return;
+    speichere("gerichte", id, {geloescht: true});
+    dlg.close();
+  },
+  neuladen: () => location.reload(),
+};
+
+async function verkleinern(datei){
+  const img = await createImageBitmap(datei, {imageOrientation: "from-image"});
+  const f = Math.min(1, 640 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * f); c.height = Math.round(img.height * f);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.75);
+}
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-a]");
+  if(b) aktionen[b.dataset.a](b.dataset);
+});
+
+document.addEventListener("change", e => {
+  if(e.target.name !== "foto" || !e.target.files[0]) return;
+  neuesBild = verkleinern(e.target.files[0]).then(url => {
+    document.getElementById("vorschau").innerHTML = bild({bild: url}, "gross");
+    return url;
+  }, () => { document.getElementById("vorschau").innerHTML = '<p role="alert">Dieses Bild konnte nicht gelesen werden.</p>'; return null; });
+});
+
+document.addEventListener("submit", async e => {
+  e.preventDefault();
+  const form = e.target;
+  if(form.id === "freitext"){
+    speichere("plan", wahl.d, {[wahl.s]: "t:" + form.elements.text.value.trim()});
+    dlg.close();
+  }
+  if(form.id === "gericht"){
+    const name = form.elements.name.value.trim(), kat = form.elements.kat.value;
+    const url = await neuesBild;
+    if(!form.isConnected || !dlg.open) return;
+    dlg.close();
+    speichere("gerichte", form.dataset.id || crypto.randomUUID(), {name, kat, ...(url && {bild: url})});
+    toast("Gespeichert");
+  }
+  if(form.id === "beitreten") beitreten(form.elements.code.value.trim().toLowerCase());
+});
+
+document.addEventListener("visibilitychange", () => { if(!document.hidden) render(); });
+
+let beitreten;
+
+function starteTest(){
+  const KEY = "schmankerl-test";
+  const db = JSON.parse(localStorage.getItem(KEY)) ?? {gerichte: {}, plan: {}};
+  ({gerichte: eigene, plan} = db);
+  speichere = (col, id, daten) => {
+    db[col][id] = {...db[col][id], ...daten};
+    try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { toast("Fehler beim Speichern"); }
+    render();
+  };
+  document.getElementById("status").textContent = "Testmodus: nur dieses Gerät";
+  render();
+}
+
+async function starteFirebase(){
+  const basis = "https://www.gstatic.com/firebasejs/12.12.1/firebase-";
+  const [{initializeApp}, fs, {getAuth, signInAnonymously, onAuthStateChanged}] =
+    await Promise.all(["app", "firestore", "auth"].map(m => import(basis + m + ".js")));
+  const fb = initializeApp(FIREBASE);
+  const db = fs.initializeFirestore(fb, {localCache: fs.persistentLocalCache({tabManager: fs.persistentMultipleTabManager()})});
+  const auth = getAuth(fb);
+  const test = ["localhost", "127.0.0.1"].includes(location.hostname) ? "_test" : "";
+  let abos = [];
+
+  speichere = (col, id, daten) => fs.setDoc(fs.doc(db, col + test, id), daten, {merge: true}).catch(() => toast("Fehler beim Speichern"));
+
+  function hoere(){
+    abos.forEach(ende => ende());
+    abos = ["gerichte", "plan"].map(col => fs.onSnapshot(fs.collection(db, col + test), {includeMetadataChanges: true}, snap => {
+      const docs = Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
+      if(col === "plan") plan = docs; else eigene = docs;
+      document.getElementById("status").textContent = (snap.metadata.fromCache ? "offline" : "live") + (test ? " · TEST" : "");
+      render();
+    }, err => err.code === "permission-denied" ? sperre() : fehler(err)));
+  }
+
+  function sperre(){
+    if(gesperrt) return;
+    gesperrt = true;
+    dlg.close();
+    document.querySelector("nav").hidden = true;
+    app.innerHTML = `<form id="beitreten" class="code"><h2>Familien-Code</h2><p>Einmal pro Gerät eingeben.</p>
+      <label class="feld">Code <input name="code" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+      <button class="haupt">Entsperren</button></form>`;
+  }
+
+  beitreten = code => fs.setDoc(fs.doc(db, "members", auth.currentUser.uid), {code, ts: Date.now()}).then(() => {
+    gesperrt = false;
+    document.querySelector("nav").hidden = false;
+    hoere();
+  }, () => toast("Code stimmt nicht"));
+
+  onAuthStateChanged(auth, user => user ? hoere() : signInAnonymously(auth).catch(fehler));
+}
+
+function fehler(err){
+  app.innerHTML = `<p><b>Keine Verbindung.</b> Internet prüfen und Seite neu laden.</p><p><small>${esc(err.code ?? err.message)}</small></p>`;
+}
+
+if(FIREBASE) starteFirebase().catch(fehler); else starteTest();
+
+if("serviceWorker" in navigator){
+  navigator.serviceWorker.register("sw.js").then(reg => {
+    const melde = () => {
+      if(!document.getElementById("update"))
+        document.body.insertAdjacentHTML("beforeend", '<div id="update" role="alert">Neue Version verfügbar <button data-a="neuladen">Jetzt laden</button></div>');
+    };
+    if(reg.waiting && navigator.serviceWorker.controller) melde();
+    reg.addEventListener("updatefound", () => {
+      const w = reg.installing;
+      w.addEventListener("statechange", () => { if(w.state === "installed" && navigator.serviceWorker.controller) melde(); });
+    });
+    document.addEventListener("visibilitychange", () => { if(!document.hidden) reg.update(); });
+  });
+}
+</script>
+</body>
+</html>
