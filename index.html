@@ -38,6 +38,7 @@ h3{font-family:ui-serif,Georgia,serif;font-size:21px;margin:24px 0 10px}
 .haupt{background:var(--rot);color:var(--auf-rot);border-radius:12px;min-height:46px;padding:0 18px;font-weight:600}
 .leiste{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px}
 .leiste button{flex:none;min-height:40px;padding:0 14px;border:1px solid var(--linie);border-radius:20px;background:var(--karte)}
+.leiste .plus{width:40px;padding:0;border-color:var(--rot);color:var(--rot);font-size:24px;font-weight:600}
 .leiste button[aria-pressed=true]{background:var(--rot);border-color:var(--rot);color:var(--auf-rot)}
 .liste{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .liste button{flex-direction:column;align-items:stretch;justify-content:flex-start;gap:6px;background:var(--karte);border:1px solid var(--linie);border-radius:16px;padding:6px;height:100%}
@@ -161,7 +162,8 @@ function uebersicht(aktion){
     `<button type="button" data-a="filter" data-v="${k}" aria-pressed="${filter === k}">${name}</button>`).join("");
   const liste = alle().filter(g => filter === "alle" || g.kat === filter).map(g =>
     `<li><button type="button" data-a="${aktion}" data-id="${esc(g.id)}">${bild(g)}<span><b>${esc(g.name)}</b><small>${esc(KATS[g.kat]?.[0])} · ${zuletzt(g.id)}</small></span></button></li>`).join("");
-  return `<div class="leiste">${chips}</div>` + (liste ? `<ul class="liste">${liste}</ul>` : "<p>Noch kein Gericht in dieser Kategorie.</p>");
+  const neu = aktion === "detail" ? '<button type="button" class="plus" data-a="bearbeiten" aria-label="Neues Gericht">+</button>' : "";
+  return `<div class="leiste">${neu}${chips}</div>` + (liste ? `<ul class="liste">${liste}</ul>` : "<p>Noch kein Gericht in dieser Kategorie.</p>");
 }
 
 function tagKarte(d){
@@ -170,17 +172,18 @@ function tagKarte(d){
     const wert = eintraege[s].slice(2);
     const g = eintraege[s].startsWith("g:") ? gericht(wert) : null;
     const name = g ? g.name ?? "Unbekanntes Gericht" : wert;
-    return `<div class="eintrag"><button class="wahl" data-a="waehlen" data-d="${key}" data-s="${s}">${bild(g ?? {})}<span><b>${esc(name)}</b></span></button>
+    const antippen = g ? `data-a="detail" data-id="${esc(wert)}"` : `data-a="waehlen" data-d="${key}" data-s="${s}"`;
+    return `<div class="eintrag"><button class="wahl" ${antippen}>${bild(g ?? {})}<span><b>${esc(name)}</b></span></button>
       <button class="x" data-a="weg" data-d="${key}" data-s="${s}" aria-label="${esc(name)} entfernen">×</button></div>`;
   });
-  const frei = freierPlatz(key);
   return `<section class="tag ${key === iso(new Date()) ? "heute" : ""}"><h2>${tagName(d)} <small>${datum(d)}</small></h2>${zeilen.join("")}
-    ${frei ? `<button class="neben" data-a="waehlen" data-d="${key}" data-s="${frei}">+ ${zeilen.length ? "zweites Gericht" : "Gericht"}</button>` : ""}</section>`;
+    ${belegt(key) ? "" : `<button class="neben" data-a="waehlen" data-d="${key}" data-s="a">+ Gericht</button>`}</section>`;
 }
 
 function render(){
   if(gesperrt) return;
   document.querySelectorAll("nav button").forEach(b => b.dataset.v === ansicht ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  document.querySelector("h1").hidden = ansicht === "gerichte";
   if(ansicht === "woche"){
     const [diese, kommende] = wochen();
     const zeigen = naechste || kommende.some(d => plan[iso(d)]?.a || plan[iso(d)]?.b);
@@ -188,11 +191,11 @@ function render(){
       ? "<h3>Nächste Woche</h3>" + kommende.map(tagKarte).join("")
       : '<button class="neben" data-a="naechste">Nächste Woche dazu</button>');
   } else {
-    app.innerHTML = '<p><button class="haupt" data-a="bearbeiten">+ Neues Gericht</button></p>' + uebersicht("detail");
+    app.innerHTML = uebersicht("detail");
   }
 }
 
-function freierPlatz(key){ return !plan[key]?.a ? "a" : !plan[key]?.b ? "b" : null; }
+function belegt(key){ return Boolean(plan[key]?.a || plan[key]?.b); }
 
 function oeffne(titel, inhalt){
   dlg.innerHTML = `<button class="zu" data-a="zu" aria-label="Schließen">×</button><h2 id="dlg-titel">${esc(titel)}</h2>${inhalt}`;
@@ -222,20 +225,19 @@ const aktionen = {
   weg: ({d, s}) => speichere("plan", d, {[s]: ""}),
   detail: ({id}) => {
     const g = gericht(id);
-    const tage = wochen().flat().map(d => {
-      const key = iso(d), anzahl = ["a", "b"].filter(s => plan[key]?.[s]).length;
-      return `<button data-a="plane" data-id="${esc(id)}" data-d="${key}" ${anzahl === 2 ? "disabled" : ""}><b>${tagName(d)}</b>
-        <small>${datum(d)}${anzahl ? anzahl === 2 ? " · voll" : " · als zweites" : ""}</small></button>`;
+    const tage = wochen().flat().slice(0, 8).map(d => {
+      const key = iso(d);
+      return `<button data-a="plane" data-id="${esc(id)}" data-d="${key}" ${belegt(key) ? "disabled" : ""}><b>${tagName(d)}</b>
+        <small>${datum(d)}${belegt(key) ? " · belegt" : ""}</small></button>`;
     }).join("");
     oeffne(g.name, `${bild(g, "gross")}<p><small>${esc(KATS[g.kat]?.[0])} · ${zuletzt(id)}</small></p>
       <h2>An welchem Tag?</h2><div class="tage">${tage}</div>
       <button class="neben" data-a="bearbeiten" data-id="${esc(id)}">Gericht bearbeiten</button>`);
   },
   plane: ({id, d}) => {
-    const s = freierPlatz(d);
     dlg.close();
-    if(!s) return toast("Dieser Tag ist schon voll");
-    speichere("plan", d, {[s]: "g:" + id});
+    if(belegt(d)) return toast("Dieser Tag ist schon belegt");
+    speichere("plan", d, {a: "g:" + id});
     toast(`Eingetragen: ${datum(ausIso(d))}`);
   },
   bearbeiten: ({id}) => {
