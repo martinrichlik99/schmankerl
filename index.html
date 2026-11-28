@@ -39,8 +39,11 @@ h3{font-family:ui-serif,Georgia,serif;font-size:21px;margin:24px 0 10px}
 .leiste{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px}
 .leiste button{flex:none;min-height:40px;padding:0 14px;border:1px solid var(--linie);border-radius:20px;background:var(--karte)}
 .leiste button[aria-pressed=true]{background:var(--rot);border-color:var(--rot);color:var(--auf-rot)}
-.liste{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px}
-.liste button{background:var(--karte);border:1px solid var(--linie);border-radius:16px;padding:8px;height:100%}
+.liste{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.liste button{flex-direction:column;align-items:stretch;justify-content:flex-start;gap:6px;background:var(--karte);border:1px solid var(--linie);border-radius:16px;padding:6px;height:100%}
+.liste .bild{width:100%;height:auto;aspect-ratio:4/3;font-size:52px}
+.liste button span:last-child{padding:0 4px 2px;font-size:15px;line-height:1.25;hyphens:auto;overflow-wrap:anywhere}
+.liste small{font-size:12px;margin-top:2px}
 nav{position:fixed;inset:auto 0 0;display:flex;background:var(--karte);border-top:1px solid var(--linie);padding-bottom:env(safe-area-inset-bottom)}
 nav button{flex:1;min-height:60px;font-weight:600;color:var(--leise)}
 nav button[aria-current=page]{color:var(--rot);box-shadow:inset 0 3px var(--rot)}
@@ -97,6 +100,9 @@ const START = {
 };
 const slug = s => s.toLowerCase().replace(/[äöüß]/g, c => ({ä:"ae", ö:"oe", ü:"ue", ß:"ss"})[c]).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const SEED = Object.fromEntries(Object.entries(START).flatMap(([kat, namen]) => namen.map(name => [slug(name), {name, kat}])));
+
+const OHNE_BILD = ["linsen-mit-geselchtem-und-knoedel", "naturschnitzel-mit-reis", "hascheehoernchen", "reisfleisch", "spargel-cordon-bleu", "spinat-mit-roesti-und-spiegelei"];
+for(const id in SEED) if(!OHNE_BILD.includes(id)) SEED[id].bild = `bilder/${id}.jpg`;
 
 let eigene = {}, plan = {};
 let ansicht = "woche", filter = "alle", naechste = false, gesperrt = false;
