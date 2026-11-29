@@ -55,6 +55,7 @@ dialog{width:min(560px,calc(100% - 20px));max-height:90dvh;border:1px solid var(
 dialog::backdrop{background:rgba(0,0,0,.55)}
 .zu{float:right;width:44px;height:44px;font-size:26px;margin:-6px -6px 0 0}
 #dlg-titel:focus{outline:none}
+h2,h3,.wahl b{overflow-wrap:anywhere}
 .feld{display:block;margin-bottom:12px;font-weight:600}
 input,select,textarea{width:100%;min-height:46px;background:var(--karte);border:1px solid var(--linie);border-radius:12px;padding:8px 12px;margin-top:4px}
 .zeile{display:flex;gap:8px;margin-bottom:14px;align-items:flex-end}
@@ -85,6 +86,10 @@ textarea{display:block;resize:vertical;font-weight:400}
 .blaettern .neben{width:auto}
 .personen{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .personen button{width:44px;height:44px;border:1px solid var(--rot);border-radius:50%;color:var(--rot);font-size:24px}
+.sicherung{margin-top:24px;display:grid;gap:8px}
+.sicherung label{position:relative;display:flex;align-items:center;justify-content:center}
+.sicherung input{position:absolute;inset:0;opacity:0;margin:0}
+.sicherung label:focus-within{outline:3px solid var(--rot);outline-offset:2px}
 .loeschen{color:var(--rot);min-height:44px;margin-left:auto;font-weight:600}
 .code{max-width:380px;margin:30px auto}
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s;width:max-content;max-width:90%}
@@ -189,7 +194,9 @@ function bild(g, klasse = ""){
 
 const BRUCH = {"¼":"1/4", "½":"1/2", "¾":"3/4", "⅓":"1/3", "⅔":"2/3", "⅛":"1/8"};
 const ZAHL = String.raw`(?:\d+\s*)?[¼½¾⅓⅔⅛]|(?:\d+\s+)?\d+/\d+|[1-9]\d{0,2}(?:\.\d{3})+|\d+(?:[.,]\d+)?`;
-const MENGE = new RegExp(String.raw`^(\s*(?:[-–•*]\s*)?)(${ZAHL})(?:(\s*[-–]\s*|\s+bis\s+)(${ZAHL}))?(?!\d|[.,]\d|\s*%|-\p{L})`, "u");
+const EINHEIT = String.raw`(?:kg|Kilo|dag|dkg|g|Gramm|ml|cl|l|Liter|EL|TL|KL|Stk\.?|Stück|Prisen?|Pkg\.?|Packung(?:en)?|Dosen?|Becher|Bund|Zehen?|Scheiben?|Tassen?|x)(?!\p{L})`;
+const BIS = String.raw`(?:\s*[-–]\s*|\s+bis\s+)`;
+const MENGE = new RegExp(String.raw`^(\s*(?:[-–•*]\s*)?)(${ZAHL})(?:((?:\s*${EINHEIT})?${BIS})(${ZAHL}))?(?!\d|[.,]\d|\s*%|-\p{L})`, "iu");
 function skaliere(zeile, faktor){
   if(faktor === 1) return zeile;
   const rechne = z => {
@@ -255,8 +262,7 @@ function einkaufsliste(){
   if(fokus) app.querySelector(`[data-posten="${CSS.escape(fokus)}"]`)?.focus();
 }
 
-const EINHEIT = String.raw`(?:kg|dag|g|ml|cl|l|EL|TL|KL|Stk\.?|Stück|Prisen?|Pkg\.?|Packung(?:en)?|Dosen?|Becher|Bund|Zehen?|Scheiben?|Tassen?|x)(?!\p{L})`;
-const TEILE = new RegExp(String.raw`^((?:${ZAHL})(?:(?:\s*[-–]\s*|\s+bis\s+)(?:${ZAHL}))?(?!\d|[.,]\d|\s*%|-\p{L})(?:\s*${EINHEIT})?)\s+(.+)$`, "iu");
+const TEILE = new RegExp(String.raw`^((?:${ZAHL})(?:(?:\s*${EINHEIT})?${BIS}(?:${ZAHL}))?(?!\d|[.,]\d|\s*%|-\p{L})(?:\s*${EINHEIT})?)\s+(?!(?:${EINHEIT})$|[-–])(.+)$`, "iu");
 function teile(zeile){
   const text = zeile.replace(/^[-–•*]\s*/, ""), [, menge = "", name = text] = text.match(TEILE) ?? [];
   return {name, menge};
@@ -270,7 +276,45 @@ function uebersicht(aktion){
   const liste = alle().filter(g => filter === "alle" || g.kat === filter).map(g =>
     `<li><button type="button" data-a="${aktion}" data-id="${esc(g.id)}">${bild(g)}<span><b>${esc(g.name)}</b><small>${esc(KATS[g.kat]?.[0])} · ${zuletzt(g.id)}</small></span></button></li>`).join("");
   const neu = aktion === "detail" ? '<button type="button" class="plus" data-a="bearbeiten" aria-label="Neues Gericht">+</button>' : "";
-  return `<div class="leiste">${neu}${chips}</div>` + (liste ? `<ul class="liste">${liste}</ul>` : "<p>Noch kein Gericht in dieser Kategorie.</p>");
+  const sicherung = aktion === "detail" ? `<div class="sicherung"><button type="button" class="neben" data-a="sichern">Sicherung speichern</button>
+    <label class="neben">Sicherung wiederherstellen<input type="file" name="sicherung" accept=".json,application/json"></label></div>` : "";
+  return `<div class="leiste">${neu}${chips}</div>` + (liste ? `<ul class="liste">${liste}</ul>` : "<p>Noch kein Gericht in dieser Kategorie.</p>") + sicherung;
+}
+
+function zeigeUebersicht(ziel, aktion){
+  const x = ziel.querySelector(".leiste")?.scrollLeft ?? 0;
+  ziel.innerHTML = uebersicht(aktion);
+  ziel.querySelector(".leiste").scrollLeft = x;
+}
+
+function sicherungsDaten(){
+  const ids = Object.keys({...SEED, ...eigene});
+  return {app: "schmankerl", version: 1, datum: iso(new Date()),
+    gerichte: Object.fromEntries(ids.map(id => [id, {geloescht: false, ...eigene[id]}])), plan};
+}
+
+const nurFelder = (doc, felder) => Object.fromEntries(Object.entries(doc ?? {}).filter(([k, v]) => felder[k] === typeof v));
+
+function leseSicherung(text){
+  const d = JSON.parse(text);
+  if(d?.app !== "schmankerl" || !d.gerichte || !d.plan) throw new Error("keine Schmankerl-Sicherung");
+  const gerichte = Object.entries(d.gerichte).filter(([id]) => id && !id.includes("/"))
+    .map(([id, g]) => [id, nurFelder(g, {name: "string", kat: "string", zutaten: "string", zubereitung: "string", bild: "string", geloescht: "boolean"})]);
+  const tage = Object.entries(d.plan).filter(([tag]) => /^\d{4}-\d{2}-\d{2}$/.test(tag))
+    .map(([tag, p]) => [tag, nurFelder(p, {a: "string", b: "string"})]).filter(([, p]) => Object.keys(p).length);
+  return {datum: String(d.datum), gerichte, tage};
+}
+
+async function stelleWiederHer(datei){
+  let s;
+  try { s = leseSicherung(await datei.text()); } catch { return toast("Datei ist keine gültige Sicherung"); }
+  if(!confirm(`Sicherung vom ${s.datum} einspielen?\n\n${s.gerichte.length} Gerichte und ${s.tage.length} Plantage werden auf den Stand der Datei gesetzt. Was seither neu dazukam, bleibt.`)) return;
+  toast("Wird eingespielt…");
+  const ok = await Promise.all([
+    ...s.gerichte.map(([id, g]) => speichere("gerichte", id, g)),
+    ...s.tage.map(([tag, p]) => speichere("plan", tag, p))
+  ]);
+  if(ok.every(Boolean)) toast("Wiederhergestellt");
 }
 
 function tagKarte(d){
@@ -298,7 +342,7 @@ function render(){
       ? "<h3>Nächste Woche</h3>" + kommende.map(tagKarte).join("")
       : '<button class="neben" data-a="naechste">Nächste Woche dazu</button>');
   } else if(ansicht === "gerichte"){
-    app.innerHTML = uebersicht("detail");
+    zeigeUebersicht(app, "detail");
   } else einkaufsliste();
 }
 
@@ -310,11 +354,13 @@ function oeffne(titel, inhalt){
   dlg.scrollTop = 0;
 }
 
+const geaendert = f => f.type === "file" ? Boolean(f.value) : f.tagName === "SELECT" ? !f.selectedOptions[0].defaultSelected : f.value !== f.defaultValue;
+
 const aktionen = {
   ansicht: ({v}) => { ansicht = v; filter = "alle"; render(); scrollTo(0, 0); },
   naechste: () => { naechste = true; render(); },
   zu: () => {
-    const offen = [...dlg.querySelectorAll("#gericht input, #gericht textarea")].some(f => f.value !== f.defaultValue);
+    const offen = [...dlg.querySelectorAll("#gericht [name]")].some(geaendert);
     if(!offen || confirm("Änderungen verwerfen?")) dlg.close();
   },
   personen: ({v}) => {
@@ -356,7 +402,7 @@ const aktionen = {
   filter: ({v}) => {
     filter = v;
     const picker = dlg.open && dlg.querySelector("#picker");
-    if(picker) picker.innerHTML = uebersicht("nimm"); else render();
+    if(picker) zeigeUebersicht(picker, "nimm"); else render();
   },
   waehlen: ({d, s}) => {
     wahl = {d, s}; filter = "alle";
@@ -409,6 +455,16 @@ const aktionen = {
     dlg.close();
   },
   neuladen: () => location.reload(),
+  sichern: async () => {
+    const daten = sicherungsDaten();
+    const datei = new File([JSON.stringify(daten)], `schmankerl-sicherung-${daten.datum}.json`, {type: "application/json"});
+    if(navigator.canShare?.({files: [datei]})){
+      try { return await navigator.share({files: [datei]}); } catch(err) { if(err.name === "AbortError") return; }
+    }
+    const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(datei), download: datei.name});
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  },
 };
 
 async function verkleinern(datei){
@@ -426,10 +482,15 @@ document.addEventListener("click", e => {
 });
 
 dlg.addEventListener("close", kochEnde);
+dlg.addEventListener("cancel", ev => { ev.preventDefault(); aktionen.zu(); });
 
 document.addEventListener("change", e => {
   if(e.target.closest("#zutaten")) return zaehleHaken();
   if(e.target.dataset.posten) return speichere("einkauf", e.target.dataset.posten, {erledigt: e.target.checked});
+  if(e.target.name === "sicherung" && e.target.files[0]){
+    stelleWiederHer(e.target.files[0]);
+    return e.target.value = "";
+  }
   if(e.target.name !== "foto" || !e.target.files[0]) return;
   neuesBild = verkleinern(e.target.files[0]).then(url => {
     document.getElementById("vorschau").innerHTML = bild({bild: url});
@@ -446,12 +507,15 @@ document.addEventListener("submit", async e => {
     dlg.close();
   }
   if(form.id === "gericht"){
-    const name = form.elements.name.value.trim(), kat = form.elements.kat.value;
-    const zutaten = form.elements.zutaten.value.trim(), zubereitung = form.elements.zubereitung.value.trim();
+    const id = form.dataset.id;
+    const daten = Object.fromEntries(["name", "kat", "zutaten", "zubereitung"].map(n => form.elements[n])
+      .filter(f => !id || geaendert(f)).map(f => [f.name, f.value.trim()]));
     const url = await neuesBild;
     if(!form.isConnected || !dlg.open) return;
     dlg.close();
-    speichere("gerichte", form.dataset.id || crypto.randomUUID(), {name, kat, zutaten, zubereitung, ...(url && {bild: url})});
+    if(url) daten.bild = url;
+    if(!Object.keys(daten).length) return;
+    speichere("gerichte", id || crypto.randomUUID(), daten);
     toast("Gespeichert");
   }
   if(form.id === "neu-posten"){
@@ -475,8 +539,10 @@ function starteTest(){
   ({gerichte: eigene, plan, einkauf} = db);
   speichere = (col, id, daten) => {
     db[col][id] = {...db[col][id], ...daten};
-    try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { toast("Fehler beim Speichern"); }
+    let ok = true;
+    try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { ok = false; toast("Fehler beim Speichern"); }
     render();
+    return ok;
   };
   document.getElementById("status").textContent = "Testmodus: nur dieses Gerät";
   render();
@@ -492,7 +558,8 @@ async function starteFirebase(){
   const test = ["localhost", "127.0.0.1"].includes(location.hostname) ? "_test" : "";
   let abos = [];
 
-  speichere = (col, id, daten) => fs.setDoc(fs.doc(db, col + test, id), daten, {merge: true}).catch(() => toast("Fehler beim Speichern"));
+  speichere = (col, id, daten) => fs.setDoc(fs.doc(db, col + test, id), daten, {merge: true})
+    .then(() => true, () => { toast("Fehler beim Speichern"); return false; });
 
   function hoere(){
     abos.forEach(ende => ende());
