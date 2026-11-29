@@ -16,16 +16,19 @@
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--text);font:17px/1.4 -apple-system,system-ui,sans-serif;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 button,input,select,textarea{font:inherit;color:inherit}
-button{cursor:pointer;background:none;border:0;padding:0}
+button{cursor:pointer;background:none;border:0;padding:0;touch-action:manipulation}
 button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:3px solid var(--rot);outline-offset:2px}
 header,main{max-width:900px;margin:0 auto;padding:0 16px}
-header{display:flex;flex-direction:column;align-items:center;padding-top:calc(10px + env(safe-area-inset-top))}
-h1{margin:0 0 6px;line-height:0}
+header{padding-top:calc(14px + env(safe-area-inset-top))}
+#kopf{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
+#kopf p{margin:0 0 2px;color:var(--rot);font-size:14px;font-weight:600}
+h1{margin:0;font:700 26px/1.15 ui-serif,Georgia,serif}
+.koepfe{flex:none;width:72px;height:72px;border:2px solid var(--rot);border-radius:50%;background:url(logo.webp) 56% 0/182% no-repeat}
 h2{font-size:18px;margin:0 0 8px}
 h2 small,small{color:var(--leise);font-weight:400;font-size:14px}
 h3{font-family:ui-serif,Georgia,serif;font-size:21px;margin:24px 0 10px}
-#status{color:var(--leise);font-size:13px}
+#status{display:block;color:var(--leise);font-size:13px;margin-bottom:6px}
 .tag{background:var(--karte);border:1px solid var(--linie);border-radius:16px;padding:12px;margin-bottom:10px}
 .tag.heute{border:2px solid var(--rot)}
 .eintrag{display:flex;align-items:center;gap:4px;margin-bottom:8px}
@@ -68,8 +71,18 @@ textarea{display:block;resize:vertical;font-weight:400}
 .rezept{margin-bottom:16px;background:var(--karte);border:1px solid var(--linie);border-radius:12px;padding:0 12px}
 .rezept summary{min-height:46px;padding:11px 0;font-weight:600;cursor:pointer}
 .rezept h3{margin:8px 0}
-.rezept ul{padding-left:20px}
-.rezept p{white-space:pre-line;overflow-wrap:anywhere}
+.rezept ol{padding-left:24px}
+.rezept li{margin-bottom:4px;overflow-wrap:anywhere}
+.rezept .neben,.rezept .haupt{width:100%;margin-bottom:12px}
+.haken{list-style:none;padding:0;margin:0 0 8px}
+.haken label{display:flex;align-items:center;gap:12px;min-height:44px;overflow-wrap:anywhere;cursor:pointer}
+.haken input{width:24px;height:24px;min-height:0;margin:0;flex:none;accent-color:var(--rot)}
+.haken input:checked+.durch{text-decoration:line-through;color:var(--leise)}
+#posten .haken label{background:var(--karte);border:1px solid var(--linie);border-radius:12px;padding:8px 12px;margin-bottom:8px}
+#schritt{font-size:24px;min-height:32dvh;white-space:pre-line;overflow-wrap:anywhere}
+.blaettern{position:sticky;bottom:-16px;display:flex;gap:8px;background:var(--bg);padding:8px 0 16px;margin-bottom:-16px}
+.blaettern button{flex:1;min-height:56px}
+.blaettern .neben{width:auto}
 .personen{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .personen button{width:44px;height:44px;border:1px solid var(--rot);border-radius:50%;color:var(--rot);font-size:24px}
 .loeschen{color:var(--rot);min-height:44px;margin-left:auto;font-weight:600}
@@ -81,11 +94,12 @@ textarea{display:block;resize:vertical;font-weight:400}
 </style>
 </head>
 <body>
-<header><h1><img src="logo.webp" alt="Schmankerl" width="120" height="120"></h1><span id="status" role="status"></span></header>
+<header><div id="kopf"><div><p>Schmankerl</p><h1>Was kochen<br>wir heute?</h1></div><span class="koepfe" aria-hidden="true"></span></div><span id="status" role="status"></span></header>
 <main id="app">Laden…</main>
 <nav aria-label="Ansicht">
   <button data-a="ansicht" data-v="woche">Woche</button>
   <button data-a="ansicht" data-v="gerichte">Gerichte</button>
+  <button data-a="ansicht" data-v="einkauf">Einkauf</button>
 </nav>
 <dialog id="dlg" aria-labelledby="dlg-titel"></dialog>
 <div id="toast" role="status"></div>
@@ -120,7 +134,8 @@ const SEED = Object.fromEntries(Object.entries(START).flatMap(([kat, namen]) => 
 const OHNE_BILD = ["linsen-mit-geselchtem-und-knoedel", "naturschnitzel-mit-reis", "hascheehoernchen", "reisfleisch", "spargel-cordon-bleu", "spinat-mit-roesti-und-spiegelei"];
 for(const id in SEED) if(!OHNE_BILD.includes(id)) SEED[id].bild = `bilder/${id}.jpg`;
 
-let eigene = {}, plan = {};
+let eigene = {}, plan = {}, einkauf = {}, einkaufFehlt = false;
+let koch = null, wach = null;
 let ansicht = "woche", filter = "alle", naechste = false, gesperrt = false;
 let wahl = null, neuesBild = Promise.resolve(null);
 let speichere;
@@ -185,18 +200,62 @@ function skaliere(zeile, faktor){
   };
   return zeile.replace(MENGE, (_, vor, von, strich, bis) => vor + rechne(von) + (bis ? strich + rechne(bis) : ""));
 }
-const zutatenListe = (text, personen) => text.split("\n").filter(z => z.trim())
-  .map(z => `<li>${esc(skaliere(z.trim(), personen / 4))}</li>`).join("");
+const zeilen = text => (text ?? "").split("\n").map(z => z.trim()).filter(Boolean);
+const schrittListe = text => zeilen(text).map(z => z.replace(/^(\d+[.)]|[-–•*])\s+/, ""));
 
-function rezept(g){
-  if(!g.zutaten && !g.zubereitung) return "";
-  return `<details class="rezept"><summary>Rezept</summary>${g.zutaten ? `<div class="personen">
+function rezept(id, g){
+  const zutaten = zeilen(g.zutaten), schritte = schrittListe(g.zubereitung);
+  if(!zutaten.length && !schritte.length) return "";
+  return `<details class="rezept"><summary>Rezept</summary>${zutaten.length ? `<div class="personen">
     <button type="button" data-a="personen" data-v="-1" aria-label="Eine Person weniger">−</button>
     <output id="personen" data-n="4">4 Personen</output>
     <button type="button" data-a="personen" data-v="1" aria-label="Eine Person mehr">+</button></div>
-    <h3>Zutaten</h3><ul id="zutaten" data-text="${esc(g.zutaten)}">${zutatenListe(g.zutaten, 4)}</ul>` : ""}
-    ${g.zubereitung ? `<h3>Zubereitung</h3><p>${esc(g.zubereitung)}</p>` : ""}</details>`;
+    <h3>Zutaten</h3><ul id="zutaten" class="haken">${zutaten.map(z => `<li><label><input type="checkbox"><span data-roh="${esc(z)}">${esc(z)}</span></label></li>`).join("")}</ul>
+    <button type="button" class="neben" data-a="alleZutaten">Alle auswählen</button>
+    <button type="button" class="haupt" id="auf-liste" data-a="einkaufen" disabled>Auf die Einkaufsliste</button>
+    <p id="liste-meldung" role="status"></p>` : ""}
+    ${schritte.length ? `<h3>Zubereitung</h3><ol>${schritte.map(z => `<li>${esc(z)}</li>`).join("")}</ol>
+    <button type="button" class="haupt" data-a="kochen" data-id="${esc(id)}">Kochmodus starten</button>` : ""}</details>`;
 }
+
+function zaehleHaken(){
+  const n = dlg.querySelectorAll("#zutaten input:checked").length, knopf = document.getElementById("auf-liste");
+  knopf.disabled = !n;
+  knopf.textContent = n ? `${n} auf die Einkaufsliste` : "Auf die Einkaufsliste";
+  document.getElementById("liste-meldung").textContent = "";
+}
+
+function zeigeSchritt(){
+  const {schritte, i} = koch;
+  document.getElementById("schritt-nr").textContent = `Schritt ${i + 1} von ${schritte.length}`;
+  document.getElementById("schritt").textContent = schritte[i];
+  dlg.querySelector('[data-a=schritt][data-v="-1"]').disabled = i === 0;
+  dlg.querySelector('[data-a=schritt][data-v="1"]').textContent = i === schritte.length - 1 ? "Fertig" : "Weiter";
+  dlg.scrollTop = 0;
+}
+
+async function bleibWach(){
+  const sperre = await navigator.wakeLock?.request("screen").catch(() => null);
+  if(koch) wach = sperre; else sperre?.release();
+}
+function kochEnde(){ koch = null; wach?.release(); wach = null; }
+
+function einkaufsliste(){
+  if(einkaufFehlt) return void (app.innerHTML = "<h2>Einkaufsliste</h2><p>Noch nicht freigeschaltet: In Firebase fehlt die Regel für die Einkaufsliste.</p>");
+  if(!document.getElementById("neu-posten")) app.innerHTML = `<h2>Einkaufsliste</h2>
+    <form id="neu-posten" class="zeile"><input name="text" required pattern=".*\\S.*" maxlength="120" aria-label="Eigener Eintrag" placeholder="Eigener Eintrag"><button class="haupt">Dazu</button></form>
+    <div id="posten"></div>`;
+  const posten = Object.entries(einkauf).filter(([, p]) => p.text && !p.weg)
+    .sort(([, a], [, b]) => a.erledigt - b.erledigt || a.ts - b.ts);
+  const fokus = document.activeElement?.dataset.posten;
+  document.getElementById("posten").innerHTML = posten.length
+    ? `<ul class="haken">${posten.map(([id, p]) => `<li><label><input type="checkbox" data-posten="${esc(id)}" ${p.erledigt ? "checked" : ""}><span class="durch">${esc(p.text)}</span></label></li>`).join("")}</ul>
+      ${posten.some(([, p]) => p.erledigt) ? '<button class="neben" data-a="aufraeumen">Erledigte entfernen</button>' : ""}`
+    : "<p>Noch nichts auf der Liste. Beim Gericht das Rezept öffnen und Zutaten anhaken.</p>";
+  if(fokus) app.querySelector(`[data-posten="${CSS.escape(fokus)}"]`)?.focus();
+}
+
+const aufDieListe = (text, i = 0) => speichere("einkauf", crypto.randomUUID(), {text, erledigt: false, ts: Date.now() + i});
 
 function uebersicht(aktion){
   const chips = [["alle", ["Alle"]], ...Object.entries(KATS)].map(([k, [name]]) =>
@@ -224,16 +283,16 @@ function tagKarte(d){
 function render(){
   if(gesperrt) return;
   document.querySelectorAll("nav button").forEach(b => b.dataset.v === ansicht ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
-  document.querySelector("h1").hidden = ansicht === "gerichte";
+  document.getElementById("kopf").hidden = ansicht !== "woche";
   if(ansicht === "woche"){
     const [diese, kommende] = wochen();
     const zeigen = naechste || kommende.some(d => plan[iso(d)]?.a || plan[iso(d)]?.b);
     app.innerHTML = diese.map(tagKarte).join("") + (zeigen
       ? "<h3>Nächste Woche</h3>" + kommende.map(tagKarte).join("")
       : '<button class="neben" data-a="naechste">Nächste Woche dazu</button>');
-  } else {
+  } else if(ansicht === "gerichte"){
     app.innerHTML = uebersicht("detail");
-  }
+  } else einkaufsliste();
 }
 
 function belegt(key){ return Boolean(plan[key]?.a || plan[key]?.b); }
@@ -252,11 +311,40 @@ const aktionen = {
     if(!offen || confirm("Änderungen verwerfen?")) dlg.close();
   },
   personen: ({v}) => {
-    const anzeige = document.getElementById("personen"), liste = document.getElementById("zutaten");
+    const anzeige = document.getElementById("personen");
     const n = Math.min(50, Math.max(1, Number(anzeige.dataset.n) + Number(v)));
     anzeige.dataset.n = n;
     anzeige.textContent = n === 1 ? "1 Person" : `${n} Personen`;
-    liste.innerHTML = zutatenListe(liste.dataset.text, n);
+    dlg.querySelectorAll("#zutaten span").forEach(z => z.textContent = skaliere(z.dataset.roh, n / 4));
+    zaehleHaken();
+  },
+  alleZutaten: () => { dlg.querySelectorAll("#zutaten input").forEach(f => f.checked = true); zaehleHaken(); },
+  einkaufen: () => {
+    const meldung = document.getElementById("liste-meldung");
+    if(einkaufFehlt) return meldung.textContent = "Einkaufsliste noch nicht freigeschaltet.";
+    const haken = [...dlg.querySelectorAll("#zutaten input:checked")];
+    haken.forEach((f, i) => { aufDieListe(f.nextElementSibling.textContent, i); f.checked = false; });
+    zaehleHaken();
+    meldung.textContent = `✓ ${haken.length} auf der Einkaufsliste`;
+  },
+  aufraeumen: () => Object.entries(einkauf).filter(([, p]) => p.erledigt && !p.weg)
+    .forEach(([id]) => speichere("einkauf", id, {weg: true})),
+  kochen: ({id}) => {
+    const g = gericht(id), n = Number(document.getElementById("personen")?.dataset.n ?? 4);
+    const zutaten = zeilen(g.zutaten).map(z => `<li>${esc(skaliere(z, n / 4))}</li>`).join("");
+    koch = {id, schritte: schrittListe(g.zubereitung), i: 0};
+    oeffne(g.name, `<p><small id="schritt-nr"></small></p><p id="schritt" aria-live="polite"></p>
+      ${zutaten ? `<details class="rezept"><summary>Zutaten für ${n === 1 ? "1 Person" : `${n} Personen`}</summary><ul>${zutaten}</ul></details>` : ""}
+      <div class="blaettern"><button type="button" class="neben" data-a="schritt" data-v="-1">Zurück</button>
+      <button type="button" class="haupt" data-a="schritt" data-v="1">Weiter</button></div>`);
+    zeigeSchritt();
+    bleibWach();
+  },
+  schritt: ({v}) => {
+    const i = koch.i + Number(v), {id} = koch;
+    if(i < koch.schritte.length){ koch.i = i; return zeigeSchritt(); }
+    kochEnde();
+    aktionen.detail({id});
   },
   filter: ({v}) => {
     filter = v;
@@ -281,7 +369,7 @@ const aktionen = {
       return `<button data-a="plane" data-id="${esc(id)}" data-d="${key}" ${belegt(key) ? "disabled" : ""}><b>${tagName(d)}</b>
         <small>${datum(d)}${belegt(key) ? " · belegt" : ""}</small></button>`;
     }).join("");
-    oeffne(g.name, `${bild(g, "gross")}<p><small>${esc(KATS[g.kat]?.[0])} · ${zuletzt(id)}</small></p>${rezept(g)}
+    oeffne(g.name, `${bild(g, "gross")}<p><small>${esc(KATS[g.kat]?.[0])} · ${zuletzt(id)}</small></p>${rezept(id, g)}
       <h2>An welchem Tag?</h2><div class="tage">${tage}</div>
       <button class="neben" data-a="bearbeiten" data-id="${esc(id)}">Gericht bearbeiten</button>`);
   },
@@ -302,7 +390,7 @@ const aktionen = {
         <p id="foto-fehler" role="alert"></p>
         <label class="feld">Zutaten für 4 Personen <small>– eine pro Zeile, Menge zuerst</small>
           <textarea name="zutaten" rows="8" maxlength="4000" placeholder="500 g Faschiertes&#10;2 Zwiebeln&#10;Salz, Pfeffer">${esc(g.zutaten)}</textarea></label>
-        <label class="feld">Zubereitung
+        <label class="feld">Zubereitung <small>– ein Schritt pro Zeile</small>
           <textarea name="zubereitung" rows="8" maxlength="8000">${esc(g.zubereitung)}</textarea></label>
         <div class="zeile"><button class="haupt">Speichern</button>
         ${id ? `<button type="button" class="loeschen" data-a="loeschen" data-id="${esc(id)}">Löschen</button>` : ""}</div>
@@ -330,7 +418,11 @@ document.addEventListener("click", e => {
   if(b) aktionen[b.dataset.a](b.dataset);
 });
 
+dlg.addEventListener("close", kochEnde);
+
 document.addEventListener("change", e => {
+  if(e.target.closest("#zutaten")) return zaehleHaken();
+  if(e.target.dataset.posten) return speichere("einkauf", e.target.dataset.posten, {erledigt: e.target.checked});
   if(e.target.name !== "foto" || !e.target.files[0]) return;
   neuesBild = verkleinern(e.target.files[0]).then(url => {
     document.getElementById("vorschau").innerHTML = bild({bild: url});
@@ -355,17 +447,25 @@ document.addEventListener("submit", async e => {
     speichere("gerichte", form.dataset.id || crypto.randomUUID(), {name, kat, zutaten, zubereitung, ...(url && {bild: url})});
     toast("Gespeichert");
   }
+  if(form.id === "neu-posten"){
+    aufDieListe(form.elements.text.value.trim());
+    form.reset();
+  }
   if(form.id === "beitreten") beitreten(form.elements.code.value.trim().toLowerCase());
 });
 
-document.addEventListener("visibilitychange", () => { if(!document.hidden) render(); });
+document.addEventListener("visibilitychange", () => {
+  if(document.hidden) return;
+  render();
+  if(koch) bleibWach();
+});
 
 let beitreten;
 
 function starteTest(){
   const KEY = "schmankerl-test";
-  const db = JSON.parse(localStorage.getItem(KEY)) ?? {gerichte: {}, plan: {}};
-  ({gerichte: eigene, plan} = db);
+  const db = {gerichte: {}, plan: {}, einkauf: {}, ...JSON.parse(localStorage.getItem(KEY))};
+  ({gerichte: eigene, plan, einkauf} = db);
   speichere = (col, id, daten) => {
     db[col][id] = {...db[col][id], ...daten};
     try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { toast("Fehler beim Speichern"); }
@@ -389,12 +489,18 @@ async function starteFirebase(){
 
   function hoere(){
     abos.forEach(ende => ende());
-    abos = ["gerichte", "plan"].map(col => fs.onSnapshot(fs.collection(db, col + test), {includeMetadataChanges: true}, snap => {
+    einkaufFehlt = false;
+    abos = ["gerichte", "plan", "einkauf"].map(col => fs.onSnapshot(fs.collection(db, col + test), {includeMetadataChanges: true}, snap => {
       const docs = Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
-      if(col === "plan") plan = docs; else eigene = docs;
+      if(col === "plan") plan = docs; else if(col === "einkauf") einkauf = docs; else eigene = docs;
       document.getElementById("status").textContent = (snap.metadata.fromCache ? "offline" : "live") + (test ? " · TEST" : "");
       render();
-    }, err => err.code === "permission-denied" ? sperre() : fehler(err)));
+    }, err => {
+      if(err.code !== "permission-denied") return fehler(err);
+      if(col !== "einkauf") return sperre();
+      einkaufFehlt = true;
+      render();
+    }));
   }
 
   function sperre(){
