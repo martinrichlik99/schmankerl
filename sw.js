@@ -1,4 +1,4 @@
-const VERSION = "schmankerl-3";
+const VERSION = "schmankerl-4";
 const ASSETS = ["./", "manifest.json", "logo.webp", "icons/icon-192.png"];
 
 self.addEventListener("install", e => {

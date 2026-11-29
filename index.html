@@ -15,7 +15,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--text);font:17px/1.4 -apple-system,system-ui,sans-serif;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
-button,input,select{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0}
 button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:3px solid var(--rot);outline-offset:2px}
@@ -51,12 +51,27 @@ nav button[aria-current=page]{color:var(--rot);box-shadow:inset 0 3px var(--rot)
 dialog{width:min(560px,calc(100% - 20px));max-height:90dvh;border:1px solid var(--linie);border-radius:20px;background:var(--bg);color:var(--text);padding:16px;overscroll-behavior:contain}
 dialog::backdrop{background:rgba(0,0,0,.55)}
 .zu{float:right;width:44px;height:44px;font-size:26px;margin:-6px -6px 0 0}
+#dlg-titel:focus{outline:none}
 .feld{display:block;margin-bottom:12px;font-weight:600}
-input,select{width:100%;min-height:46px;background:var(--karte);border:1px solid var(--linie);border-radius:12px;padding:8px 12px;margin-top:4px}
+input,select,textarea{width:100%;min-height:46px;background:var(--karte);border:1px solid var(--linie);border-radius:12px;padding:8px 12px;margin-top:4px}
 .zeile{display:flex;gap:8px;margin-bottom:14px;align-items:flex-end}
 .zeile input{margin:0}
 .tage{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-bottom:16px}
 .tage button{background:var(--karte);border:1px solid var(--linie);border-radius:12px;padding:8px;min-height:54px;display:flex;flex-direction:column}
+textarea{display:block;resize:vertical;font-weight:400}
+.kopf{display:flex;gap:12px;align-items:flex-start}
+.kopf>div{flex:1;min-width:0}
+.foto{position:relative;flex:none;width:80px;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--rot);font-size:13px;font-weight:600;cursor:pointer;border-radius:12px;margin-top:24px}
+.foto .bild{width:80px;height:80px}
+.foto input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.foto:focus-within{outline:3px solid var(--rot);outline-offset:2px}
+.rezept{margin-bottom:16px;background:var(--karte);border:1px solid var(--linie);border-radius:12px;padding:0 12px}
+.rezept summary{min-height:46px;padding:11px 0;font-weight:600;cursor:pointer}
+.rezept h3{margin:8px 0}
+.rezept ul{padding-left:20px}
+.rezept p{white-space:pre-line;overflow-wrap:anywhere}
+.personen{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.personen button{width:44px;height:44px;border:1px solid var(--rot);border-radius:50%;color:var(--rot);font-size:24px}
 .loeschen{color:var(--rot);min-height:44px;margin-left:auto;font-weight:600}
 .code{max-width:380px;margin:30px auto}
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s;width:max-content;max-width:90%}
@@ -157,6 +172,32 @@ function bild(g, klasse = ""){
     : `<span class="bild ${klasse}" aria-hidden="true">${g.name ? KATS[g.kat]?.[1] ?? "🍽" : "📝"}</span>`;
 }
 
+const BRUCH = {"¼":"1/4", "½":"1/2", "¾":"3/4", "⅓":"1/3", "⅔":"2/3", "⅛":"1/8"};
+const ZAHL = String.raw`(?:\d+\s*)?[¼½¾⅓⅔⅛]|(?:\d+\s+)?\d+/\d+|[1-9]\d{0,2}(?:\.\d{3})+|\d+(?:[.,]\d+)?`;
+const MENGE = new RegExp(String.raw`^(\s*(?:[-–•*]\s*)?)(${ZAHL})(?:(\s*[-–]\s*|\s+bis\s+)(${ZAHL}))?(?!\d|[.,]\d|\s*%|-\p{L})`, "u");
+function skaliere(zeile, faktor){
+  if(faktor === 1) return zeile;
+  const rechne = z => {
+    const roh = /^[1-9]\d{0,2}(\.\d{3})+$/.test(z) ? z.replaceAll(".", "") : z.replace(",", ".");
+    const n = faktor * roh.replace(/[¼½¾⅓⅔⅛]/, c => " " + BRUCH[c]).trim().split(/\s+/)
+      .reduce((summe, teil) => { const [oben, unten = 1] = teil.split("/"); return summe + oben / unten; }, 0);
+    return n.toLocaleString("de-AT", {maximumFractionDigits: n < 10 ? 2 : 0, useGrouping: false});
+  };
+  return zeile.replace(MENGE, (_, vor, von, strich, bis) => vor + rechne(von) + (bis ? strich + rechne(bis) : ""));
+}
+const zutatenListe = (text, personen) => text.split("\n").filter(z => z.trim())
+  .map(z => `<li>${esc(skaliere(z.trim(), personen / 4))}</li>`).join("");
+
+function rezept(g){
+  if(!g.zutaten && !g.zubereitung) return "";
+  return `<details class="rezept"><summary>Rezept</summary>${g.zutaten ? `<div class="personen">
+    <button type="button" data-a="personen" data-v="-1" aria-label="Eine Person weniger">−</button>
+    <output id="personen" data-n="4">4 Personen</output>
+    <button type="button" data-a="personen" data-v="1" aria-label="Eine Person mehr">+</button></div>
+    <h3>Zutaten</h3><ul id="zutaten" data-text="${esc(g.zutaten)}">${zutatenListe(g.zutaten, 4)}</ul>` : ""}
+    ${g.zubereitung ? `<h3>Zubereitung</h3><p>${esc(g.zubereitung)}</p>` : ""}</details>`;
+}
+
 function uebersicht(aktion){
   const chips = [["alle", ["Alle"]], ...Object.entries(KATS)].map(([k, [name]]) =>
     `<button type="button" data-a="filter" data-v="${k}" aria-pressed="${filter === k}">${name}</button>`).join("");
@@ -198,7 +239,7 @@ function render(){
 function belegt(key){ return Boolean(plan[key]?.a || plan[key]?.b); }
 
 function oeffne(titel, inhalt){
-  dlg.innerHTML = `<button class="zu" data-a="zu" aria-label="Schließen">×</button><h2 id="dlg-titel">${esc(titel)}</h2>${inhalt}`;
+  dlg.innerHTML = `<button class="zu" data-a="zu" aria-label="Schließen">×</button><h2 id="dlg-titel" tabindex="-1" autofocus>${esc(titel)}</h2>${inhalt}`;
   if(!dlg.open) dlg.showModal();
   dlg.scrollTop = 0;
 }
@@ -206,7 +247,17 @@ function oeffne(titel, inhalt){
 const aktionen = {
   ansicht: ({v}) => { ansicht = v; filter = "alle"; render(); scrollTo(0, 0); },
   naechste: () => { naechste = true; render(); },
-  zu: () => dlg.close(),
+  zu: () => {
+    const offen = [...dlg.querySelectorAll("#gericht input, #gericht textarea")].some(f => f.value !== f.defaultValue);
+    if(!offen || confirm("Änderungen verwerfen?")) dlg.close();
+  },
+  personen: ({v}) => {
+    const anzeige = document.getElementById("personen"), liste = document.getElementById("zutaten");
+    const n = Math.min(50, Math.max(1, Number(anzeige.dataset.n) + Number(v)));
+    anzeige.dataset.n = n;
+    anzeige.textContent = n === 1 ? "1 Person" : `${n} Personen`;
+    liste.innerHTML = zutatenListe(liste.dataset.text, n);
+  },
   filter: ({v}) => {
     filter = v;
     const picker = dlg.open && dlg.querySelector("#picker");
@@ -230,7 +281,7 @@ const aktionen = {
       return `<button data-a="plane" data-id="${esc(id)}" data-d="${key}" ${belegt(key) ? "disabled" : ""}><b>${tagName(d)}</b>
         <small>${datum(d)}${belegt(key) ? " · belegt" : ""}</small></button>`;
     }).join("");
-    oeffne(g.name, `${bild(g, "gross")}<p><small>${esc(KATS[g.kat]?.[0])} · ${zuletzt(id)}</small></p>
+    oeffne(g.name, `${bild(g, "gross")}<p><small>${esc(KATS[g.kat]?.[0])} · ${zuletzt(id)}</small></p>${rezept(g)}
       <h2>An welchem Tag?</h2><div class="tage">${tage}</div>
       <button class="neben" data-a="bearbeiten" data-id="${esc(id)}">Gericht bearbeiten</button>`);
   },
@@ -245,10 +296,14 @@ const aktionen = {
     neuesBild = Promise.resolve(null);
     oeffne(id ? "Gericht bearbeiten" : "Neues Gericht",
       `<form id="gericht" data-id="${esc(id ?? "")}">
-        <label class="feld">Name <input name="name" required pattern=".*\\S.*" maxlength="80" value="${esc(g.name)}"></label>
-        <label class="feld">Kategorie <select name="kat">${Object.entries(KATS).map(([k, [n]]) => `<option value="${k}" ${g.kat === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-        <div id="vorschau">${g.bild ? bild(g, "gross") : ""}</div>
-        <label class="feld">Foto aufnehmen oder auswählen <input type="file" name="foto" accept="image/*"></label>
+        <div class="kopf"><label class="foto"><span id="vorschau">${bild(g)}</span>Foto ändern<input type="file" name="foto" accept="image/*"></label>
+        <div><label class="feld">Name <input name="name" required pattern=".*\\S.*" maxlength="80" value="${esc(g.name)}"></label>
+        <label class="feld">Kategorie <select name="kat">${Object.entries(KATS).map(([k, [n]]) => `<option value="${k}" ${g.kat === k ? "selected" : ""}>${n}</option>`).join("")}</select></label></div></div>
+        <p id="foto-fehler" role="alert"></p>
+        <label class="feld">Zutaten für 4 Personen <small>– eine pro Zeile, Menge zuerst</small>
+          <textarea name="zutaten" rows="8" maxlength="4000" placeholder="500 g Faschiertes&#10;2 Zwiebeln&#10;Salz, Pfeffer">${esc(g.zutaten)}</textarea></label>
+        <label class="feld">Zubereitung
+          <textarea name="zubereitung" rows="8" maxlength="8000">${esc(g.zubereitung)}</textarea></label>
         <div class="zeile"><button class="haupt">Speichern</button>
         ${id ? `<button type="button" class="loeschen" data-a="loeschen" data-id="${esc(id)}">Löschen</button>` : ""}</div>
       </form>`);
@@ -278,9 +333,10 @@ document.addEventListener("click", e => {
 document.addEventListener("change", e => {
   if(e.target.name !== "foto" || !e.target.files[0]) return;
   neuesBild = verkleinern(e.target.files[0]).then(url => {
-    document.getElementById("vorschau").innerHTML = bild({bild: url}, "gross");
+    document.getElementById("vorschau").innerHTML = bild({bild: url});
+    document.getElementById("foto-fehler").textContent = "";
     return url;
-  }, () => { document.getElementById("vorschau").innerHTML = '<p role="alert">Dieses Bild konnte nicht gelesen werden.</p>'; return null; });
+  }, () => { document.getElementById("foto-fehler").textContent = "Dieses Bild konnte nicht gelesen werden."; return null; });
 });
 
 document.addEventListener("submit", async e => {
@@ -292,10 +348,11 @@ document.addEventListener("submit", async e => {
   }
   if(form.id === "gericht"){
     const name = form.elements.name.value.trim(), kat = form.elements.kat.value;
+    const zutaten = form.elements.zutaten.value.trim(), zubereitung = form.elements.zubereitung.value.trim();
     const url = await neuesBild;
     if(!form.isConnected || !dlg.open) return;
     dlg.close();
-    speichere("gerichte", form.dataset.id || crypto.randomUUID(), {name, kat, ...(url && {bild: url})});
+    speichere("gerichte", form.dataset.id || crypto.randomUUID(), {name, kat, zutaten, zubereitung, ...(url && {bild: url})});
     toast("Gespeichert");
   }
   if(form.id === "beitreten") beitreten(form.elements.code.value.trim().toLowerCase());
