@@ -245,17 +245,24 @@ function einkaufsliste(){
   if(!document.getElementById("neu-posten")) app.innerHTML = `<h2>Einkaufsliste</h2>
     <form id="neu-posten" class="zeile"><input name="text" required pattern=".*\\S.*" maxlength="120" aria-label="Eigener Eintrag" placeholder="Eigener Eintrag"><button class="haupt">Dazu</button></form>
     <div id="posten"></div>`;
-  const posten = Object.entries(einkauf).filter(([, p]) => p.text && !p.weg)
+  const posten = Object.entries(einkauf).filter(([, p]) => (p.name || p.text) && !p.weg)
     .sort(([, a], [, b]) => a.erledigt - b.erledigt || a.ts - b.ts);
   const fokus = document.activeElement?.dataset.posten;
   document.getElementById("posten").innerHTML = posten.length
-    ? `<ul class="haken">${posten.map(([id, p]) => `<li><label><input type="checkbox" data-posten="${esc(id)}" ${p.erledigt ? "checked" : ""}><span class="durch">${esc(p.text)}</span></label></li>`).join("")}</ul>
+    ? `<ul class="haken">${posten.map(([id, p]) => `<li><label><input type="checkbox" data-posten="${esc(id)}" ${p.erledigt ? "checked" : ""}><span class="durch">${esc(p.name ?? p.text)}${p.menge ? ` <small>${esc(p.menge)}</small>` : ""}</span></label></li>`).join("")}</ul>
       ${posten.some(([, p]) => p.erledigt) ? '<button class="neben" data-a="aufraeumen">Erledigte entfernen</button>' : ""}`
     : "<p>Noch nichts auf der Liste. Beim Gericht das Rezept öffnen und Zutaten anhaken.</p>";
   if(fokus) app.querySelector(`[data-posten="${CSS.escape(fokus)}"]`)?.focus();
 }
 
-const aufDieListe = (text, i = 0) => speichere("einkauf", crypto.randomUUID(), {text, erledigt: false, ts: Date.now() + i});
+const EINHEIT = String.raw`(?:kg|dag|g|ml|cl|l|EL|TL|KL|Stk\.?|Stück|Prisen?|Pkg\.?|Packung(?:en)?|Dosen?|Becher|Bund|Zehen?|Scheiben?|Tassen?|x)(?!\p{L})`;
+const TEILE = new RegExp(String.raw`^((?:${ZAHL})(?:(?:\s*[-–]\s*|\s+bis\s+)(?:${ZAHL}))?(?!\d|[.,]\d|\s*%|-\p{L})(?:\s*${EINHEIT})?)\s+(.+)$`, "iu");
+function teile(zeile){
+  const text = zeile.replace(/^[-–•*]\s*/, ""), [, menge = "", name = text] = text.match(TEILE) ?? [];
+  return {name, menge};
+}
+
+const aufDieListe = (text, i = 0) => speichere("einkauf", crypto.randomUUID(), {...teile(text), erledigt: false, ts: Date.now() + i});
 
 function uebersicht(aktion){
   const chips = [["alle", ["Alle"]], ...Object.entries(KATS)].map(([k, [name]]) =>
