@@ -20,18 +20,25 @@ button{cursor:pointer;background:none;border:0;padding:0;touch-action:manipulati
 button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:3px solid var(--rot);outline-offset:2px}
 header,main{max-width:900px;margin:0 auto;padding:0 16px}
-header{padding-top:calc(14px + env(safe-area-inset-top))}
-#kopf{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
+header{padding-top:calc(8px + env(safe-area-inset-top))}
+#kopf{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:2px}
 #kopf p{margin:0 0 2px;color:var(--rot);font-size:14px;font-weight:600}
-h1{margin:0;font:700 26px/1.15 ui-serif,Georgia,serif}
-.koepfe{flex:none;width:72px;height:72px;border:2px solid var(--rot);border-radius:50%;background:url(logo.webp) 56% 0/182% no-repeat}
+h1{margin:0;font:700 22px/1.15 ui-serif,Georgia,serif}
+.koepfe{flex:none;width:60px;height:60px;border:2px solid var(--rot);border-radius:50%;background:url(logo.webp) 56% 0/182% no-repeat}
 h2{font-size:18px;margin:0 0 8px}
 h2 small,small{color:var(--leise);font-weight:400;font-size:14px}
 h3{font-family:ui-serif,Georgia,serif;font-size:21px;margin:24px 0 10px}
+main>h3{font-size:18px;margin:10px 0 6px}
 #status{display:block;color:var(--leise);font-size:13px;margin-bottom:6px}
-.tag{background:var(--karte);border:1px solid var(--linie);border-radius:16px;padding:12px;margin-bottom:10px}
+.tag{display:flex;align-items:center;gap:8px;min-height:58px;background:var(--karte);border:1px solid var(--linie);border-radius:14px;padding:5px 8px 5px 10px;margin-bottom:6px}
 .tag.heute{border:2px solid var(--rot)}
-.eintrag{display:flex;align-items:center;gap:4px;margin-bottom:8px}
+.tag h2{flex:none;width:90px;margin:0;font-size:15px;line-height:1.25}
+.tag h2 small{display:block;font-size:12px}
+.tag>div{flex:1;min-width:0}
+.tag .bild{width:46px;height:46px;border-radius:10px;font-size:22px}
+.tag .wahl b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:16px;line-height:1.25}
+.eintrag{display:flex;align-items:center;gap:4px}
+.eintrag+.eintrag{margin-top:4px}
 .wahl,.liste button{display:flex;align-items:center;gap:12px;text-align:left;flex:1;min-width:0;width:100%}
 .x{width:44px;height:44px;border-radius:50%;color:var(--leise);font-size:22px;flex:none}
 .bild{width:64px;height:64px;border-radius:12px;object-fit:cover;background:var(--hell);display:grid;place-items:center;font-size:30px;flex:none}
@@ -327,8 +334,8 @@ function tagKarte(d){
     return `<div class="eintrag"><button class="wahl" ${antippen}>${bild(g ?? {})}<span><b>${esc(name)}</b></span></button>
       <button class="x" data-a="weg" data-d="${key}" data-s="${s}" aria-label="${esc(name)} entfernen">×</button></div>`;
   });
-  return `<section class="tag ${key === iso(new Date()) ? "heute" : ""}"><h2>${tagName(d)} <small>${datum(d)}</small></h2>${zeilen.join("")}
-    ${belegt(key) ? "" : `<button class="neben" data-a="waehlen" data-d="${key}" data-s="a">+ Gericht</button>`}</section>`;
+  return `<section class="tag ${key === iso(new Date()) ? "heute" : ""}"><h2>${tagName(d)} <small>${datum(d)}</small></h2><div>${zeilen.join("")}
+    ${belegt(key) ? "" : `<button class="neben" data-a="waehlen" data-d="${key}" data-s="a">+ Gericht</button>`}</div></section>`;
 }
 
 function render(){
