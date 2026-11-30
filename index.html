@@ -86,6 +86,7 @@ textarea{display:block;resize:vertical;font-weight:400}
 .haken label{display:flex;align-items:center;gap:12px;min-height:44px;overflow-wrap:anywhere;cursor:pointer}
 .haken input{width:24px;height:24px;min-height:0;margin:0;flex:none;accent-color:var(--rot)}
 .haken input:checked+.durch{text-decoration:line-through;color:var(--leise)}
+.durch .von{display:block;font-size:12px;line-height:1.2}
 #posten .haken label{background:var(--karte);border:1px solid var(--linie);border-radius:12px;padding:8px 12px;margin-bottom:8px}
 #schritt{font-size:24px;min-height:32dvh;white-space:pre-line;overflow-wrap:anywhere}
 .blaettern{position:sticky;bottom:-16px;display:flex;gap:8px;background:var(--bg);padding:8px 0 16px;margin-bottom:-16px}
@@ -226,7 +227,7 @@ function rezept(id, g){
     <button type="button" data-a="personen" data-v="1" aria-label="Eine Person mehr">+</button></div>
     <h3>Zutaten</h3><ul id="zutaten" class="haken">${zutaten.map(z => `<li><label><input type="checkbox"><span data-roh="${esc(z)}">${esc(z)}</span></label></li>`).join("")}</ul>
     <button type="button" class="neben" data-a="alleZutaten">Alle auswählen</button>
-    <button type="button" class="haupt" id="auf-liste" data-a="einkaufen" disabled>Auf die Einkaufsliste</button>
+    <button type="button" class="haupt" id="auf-liste" data-a="einkaufen" data-id="${esc(id)}" disabled>Auf die Einkaufsliste</button>
     <p id="liste-meldung" role="status"></p>` : ""}
     ${schritte.length ? `<h3>Zubereitung</h3><ol>${schritte.map(z => `<li>${esc(z)}</li>`).join("")}</ol>
     <button type="button" class="haupt" data-a="kochen" data-id="${esc(id)}">Kochmodus starten</button>` : ""}</details>`;
@@ -263,7 +264,7 @@ function einkaufsliste(){
     .sort(([, a], [, b]) => a.erledigt - b.erledigt || a.ts - b.ts);
   const fokus = document.activeElement?.dataset.posten;
   document.getElementById("posten").innerHTML = posten.length
-    ? `<ul class="haken">${posten.map(([id, p]) => `<li><label><input type="checkbox" data-posten="${esc(id)}" ${p.erledigt ? "checked" : ""}><span class="durch">${esc(p.name ?? p.text)}${p.menge ? ` <small>${esc(p.menge)}</small>` : ""}</span></label></li>`).join("")}</ul>
+    ? `<ul class="haken">${posten.map(([id, p]) => `<li><label><input type="checkbox" data-posten="${esc(id)}" ${p.erledigt ? "checked" : ""}><span class="durch">${esc(p.name ?? p.text)}${p.menge ? ` <small>${esc(p.menge)}</small>` : ""}${p.von ? `<small class="von">${esc(p.von)}</small>` : ""}</span></label></li>`).join("")}</ul>
       ${posten.some(([, p]) => p.erledigt) ? '<button class="neben" data-a="aufraeumen">Erledigte entfernen</button>' : ""}`
     : "<p>Noch nichts auf der Liste. Beim Gericht das Rezept öffnen und Zutaten anhaken.</p>";
   if(fokus) app.querySelector(`[data-posten="${CSS.escape(fokus)}"]`)?.focus();
@@ -275,7 +276,7 @@ function teile(zeile){
   return {name, menge};
 }
 
-const aufDieListe = (text, i = 0) => speichere("einkauf", crypto.randomUUID(), {...teile(text), erledigt: false, ts: Date.now() + i});
+const aufDieListe = (text, i = 0, von = "") => speichere("einkauf", crypto.randomUUID(), {...teile(text), von, erledigt: false, ts: Date.now() + i});
 
 function uebersicht(aktion){
   const chips = [["alle", ["Alle"]], ...Object.entries(KATS)].map(([k, [name]]) =>
@@ -379,11 +380,11 @@ const aktionen = {
     zaehleHaken();
   },
   alleZutaten: () => { dlg.querySelectorAll("#zutaten input").forEach(f => f.checked = true); zaehleHaken(); },
-  einkaufen: () => {
+  einkaufen: ({id}) => {
     const meldung = document.getElementById("liste-meldung");
     if(einkaufFehlt) return meldung.textContent = "Einkaufsliste noch nicht freigeschaltet.";
     const haken = [...dlg.querySelectorAll("#zutaten input:checked")];
-    haken.forEach((f, i) => { aufDieListe(f.nextElementSibling.textContent, i); f.checked = false; });
+    haken.forEach((f, i) => { aufDieListe(f.nextElementSibling.textContent, i, gericht(id).name); f.checked = false; });
     zaehleHaken();
     meldung.textContent = `✓ ${haken.length} auf der Einkaufsliste`;
   },
