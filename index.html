@@ -86,7 +86,8 @@ textarea{display:block;resize:vertical;font-weight:400}
 .haken label{display:flex;align-items:center;gap:12px;min-height:44px;overflow-wrap:anywhere;cursor:pointer}
 .haken input{width:24px;height:24px;min-height:0;margin:0;flex:none;accent-color:var(--rot)}
 .haken input:checked+.durch{text-decoration:line-through;color:var(--leise)}
-.durch .von{display:block;font-size:12px;line-height:1.2}
+.haken .durch{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px}
+.durch .von{flex:1 1 0;min-width:25%;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #posten .haken label{background:var(--karte);border:1px solid var(--linie);border-radius:12px;padding:8px 12px;margin-bottom:8px}
 #schritt{font-size:24px;min-height:32dvh;white-space:pre-line;overflow-wrap:anywhere}
 .blaettern{position:sticky;bottom:-16px;display:flex;gap:8px;background:var(--bg);padding:8px 0 16px;margin-bottom:-16px}
@@ -264,7 +265,7 @@ function einkaufsliste(){
     .sort(([, a], [, b]) => a.erledigt - b.erledigt || a.ts - b.ts);
   const fokus = document.activeElement?.dataset.posten;
   document.getElementById("posten").innerHTML = posten.length
-    ? `<ul class="haken">${posten.map(([id, p]) => `<li><label><input type="checkbox" data-posten="${esc(id)}" ${p.erledigt ? "checked" : ""}><span class="durch">${esc(p.name ?? p.text)}${p.menge ? ` <small>${esc(p.menge)}</small>` : ""}${p.von ? `<small class="von">${esc(p.von)}</small>` : ""}</span></label></li>`).join("")}</ul>
+    ? `<ul class="haken">${posten.map(([id, p]) => `<li><label><input type="checkbox" data-posten="${esc(id)}" ${p.erledigt ? "checked" : ""}><span class="durch"><span>${esc(p.name ?? p.text)}${p.menge ? ` <small>${esc(p.menge)}</small>` : ""}</span>${p.von ? `<small class="von">${esc(p.von)}</small>` : ""}</span></label></li>`).join("")}</ul>
       ${posten.some(([, p]) => p.erledigt) ? '<button class="neben" data-a="aufraeumen">Erledigte entfernen</button>' : ""}`
     : "<p>Noch nichts auf der Liste. Beim Gericht das Rezept öffnen und Zutaten anhaken.</p>";
   if(fokus) app.querySelector(`[data-posten="${CSS.escape(fokus)}"]`)?.focus();
