@@ -251,14 +251,42 @@ function zeigeSchritt(){
   document.getElementById("schritt").textContent = schritte[i];
   dlg.querySelector('[data-a=schritt][data-v="-1"]').disabled = i === 0;
   dlg.querySelector('[data-a=schritt][data-v="1"]').textContent = i === schritte.length - 1 ? "Fertig" : "Weiter";
+  zeigeTimer();
   dlg.scrollTop = 0;
 }
 
 async function bleibWach(){
   const sperre = await navigator.wakeLock?.request("screen").catch(() => null);
   if(koch) wach = sperre; else sperre?.release();
+  const hinweis = document.getElementById("wach");
+  if(hinweis) hinweis.textContent = sperre ? "🔆 Bildschirm bleibt an" : "Bildschirm kann sich ausschalten";
 }
-function kochEnde(){ koch = null; wach?.release(); wach = null; }
+
+const ZEIT = /(\d+)(?:\s*[-–]\s*(\d+))?\s*(Min|Std)\p{L}*/iu;
+function zeigeTimer(){
+  const box = document.getElementById("timer");
+  if(!box) return;
+  if(koch.ende){
+    const aus = koch.ende <= Date.now();
+    box.innerHTML = `<output>${aus ? "⏰ Zeit um!" : ""}</output> <button type="button" class="neben" data-a="timerStopp">${aus ? "OK" : "Stopp"}</button>`;
+    if(!aus) tickTimer();
+    return;
+  }
+  const m = koch.schritte[koch.i].match(ZEIT), min = m && Number(m[2] ?? m[1]) * (/^s/i.test(m[3]) ? 60 : 1);
+  box.innerHTML = min ? `<button type="button" class="neben" data-a="timerStart" data-v="${min}">⏱ ${min} Min starten</button>` : "";
+}
+function tickTimer(){
+  const rest = Math.ceil((koch.ende - Date.now()) / 1000);
+  if(rest <= 0){ clearInterval(koch.tick); piep(); return zeigeTimer(); }
+  const o = document.querySelector("#timer output");
+  if(o) o.textContent = `⏱ ${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, "0")}`;
+}
+function piep(){
+  navigator.vibrate?.([300, 150, 300, 150, 300]);
+  const a = koch.audio;
+  [0, .4, .8].forEach(t => { const o = a.createOscillator(); o.connect(a.destination); o.frequency.value = 880; o.start(a.currentTime + t); o.stop(a.currentTime + t + .2); });
+}
+function kochEnde(){ clearInterval(koch?.tick); koch?.audio?.close(); koch = null; wach?.release(); wach = null; }
 
 function einkaufsliste(){
   if(einkaufFehlt) return void (app.innerHTML = "<h2>Einkaufsliste</h2><p>Noch nicht freigeschaltet: In Firebase fehlt die Regel für die Einkaufsliste.</p>");
@@ -299,6 +327,14 @@ function zeigeUebersicht(ziel, aktion){
   const x = ziel.querySelector(".leiste")?.scrollLeft ?? 0;
   ziel.innerHTML = uebersicht(aktion);
   ziel.querySelector(".leiste").scrollLeft = x;
+}
+
+const SICHERUNG = "schmankerl-sicherung";
+const gesichert = () => { localStorage.setItem(SICHERUNG, iso(new Date())); if(ansicht === "woche") render(); };
+localStorage.getItem(SICHERUNG) ?? localStorage.setItem(SICHERUNG, iso(new Date()));
+function sicherungsHinweis(){
+  const seit = Math.floor((new Date() - ausIso(localStorage.getItem(SICHERUNG))) / 864e5);
+  return seit < 30 ? "" : `<button class="neben" data-a="sichern">Letzte Sicherung vor ${seit} Tagen – jetzt sichern</button>`;
 }
 
 function sicherungsDaten(){
@@ -354,7 +390,7 @@ function render(){
     const zeigen = naechste || kommende.some(d => plan[iso(d)]?.a || plan[iso(d)]?.b);
     app.innerHTML = diese.map(tagKarte).join("") + (zeigen
       ? "<h3>Nächste Woche</h3>" + kommende.map(tagKarte).join("")
-      : '<button class="neben" data-a="naechste">Nächste Woche dazu</button>');
+      : '<button class="neben" data-a="naechste">Nächste Woche dazu</button>') + sicherungsHinweis();
   } else if(ansicht === "gerichte"){
     zeigeUebersicht(app, "detail");
   } else einkaufsliste();
@@ -418,13 +454,21 @@ const aktionen = {
     const g = gericht(id), n = Number(document.getElementById("personen")?.dataset.n ?? 4);
     const zutaten = zeilen(g.zutaten).map(z => `<li>${esc(skaliere(z, n / 4))}</li>`).join("");
     koch = {id, schritte: schrittListe(g.zubereitung), i: 0};
-    oeffne(g.name, `<p><small id="schritt-nr"></small></p><p id="schritt" aria-live="polite"></p>
+    oeffne(g.name, `<p><small id="schritt-nr"></small> <small id="wach"></small></p><p id="schritt" aria-live="polite"></p><div id="timer" class="zeile"></div>
       ${zutaten ? `<details class="rezept"><summary>Zutaten für ${n === 1 ? "1 Person" : `${n} Personen`}</summary><ul>${zutaten}</ul></details>` : ""}
       <div class="blaettern"><button type="button" class="neben" data-a="schritt" data-v="-1">Zurück</button>
       <button type="button" class="haupt" data-a="schritt" data-v="1">Weiter</button></div>`);
     zeigeSchritt();
     bleibWach();
   },
+  timerStart: ({v}) => {
+    koch.audio ??= new AudioContext();
+    koch.audio.resume();
+    koch.ende = Date.now() + Number(v) * 60000;
+    koch.tick = setInterval(tickTimer, 1000);
+    zeigeTimer();
+  },
+  timerStopp: () => { clearInterval(koch.tick); koch.ende = 0; zeigeTimer(); },
   schritt: ({v}) => {
     const i = koch.i + Number(v), {id} = koch;
     if(i < koch.schritte.length){ koch.i = i; return zeigeSchritt(); }
@@ -500,10 +544,11 @@ const aktionen = {
     const daten = sicherungsDaten();
     const datei = new File([JSON.stringify(daten)], `schmankerl-sicherung-${daten.datum}.json`, {type: "application/json"});
     if(navigator.canShare?.({files: [datei]})){
-      try { return await navigator.share({files: [datei]}); } catch(err) { if(err.name === "AbortError") return; }
+      try { await navigator.share({files: [datei]}); return gesichert(); } catch(err) { if(err.name === "AbortError") return; }
     }
     const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(datei), download: datei.name});
     a.click();
+    gesichert();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   },
 };
@@ -569,7 +614,7 @@ document.addEventListener("submit", async e => {
 document.addEventListener("visibilitychange", () => {
   if(document.hidden) return;
   render();
-  if(koch) bleibWach();
+  if(koch){ bleibWach(); if(koch.ende) tickTimer(); }
 });
 
 let beitreten;
