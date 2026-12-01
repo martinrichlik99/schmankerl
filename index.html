@@ -62,6 +62,8 @@ dialog{width:min(560px,calc(100% - 20px));max-height:90dvh;border:1px solid var(
 dialog::backdrop{background:rgba(0,0,0,.55)}
 .zu{float:right;width:44px;height:44px;font-size:26px;margin:-6px -6px 0 0}
 #dlg-titel:focus{outline:none}
+.oben{float:right;min-height:40px;margin:-4px 8px 0 8px;padding:0 12px;font-size:15px}
+.fest{display:flow-root;position:sticky;top:-16px;z-index:1;background:var(--bg);margin:-16px -16px 0;padding:16px 16px 0}
 h2,h3,.wahl b{overflow-wrap:anywhere}
 .feld{display:block;margin-bottom:12px;font-weight:600}
 input,select,textarea{width:100%;min-height:46px;background:var(--karte);border:1px solid var(--linie);border-radius:12px;padding:8px 12px;margin-top:4px}
@@ -357,8 +359,8 @@ function render(){
 
 function belegt(key){ return Boolean(plan[key]?.a || plan[key]?.b); }
 
-function oeffne(titel, inhalt){
-  dlg.innerHTML = `<button class="zu" data-a="zu" aria-label="Schließen">×</button><h2 id="dlg-titel" tabindex="-1" autofocus>${esc(titel)}</h2>${inhalt}`;
+function oeffne(titel, inhalt, knopf = ""){
+  dlg.innerHTML = `<div class="${knopf ? "fest" : ""}"><button class="zu" data-a="zu" aria-label="Schließen">×</button>${knopf}<h2 id="dlg-titel" tabindex="-1" autofocus>${esc(titel)}</h2></div>${inhalt}`;
   if(!dlg.open) dlg.showModal();
   dlg.scrollTop = 0;
 }
@@ -423,7 +425,16 @@ const aktionen = {
         <button class="haupt">Eintragen</button></form><div id="picker">${uebersicht("nimm")}</div>`);
   },
   nimm: ({id}) => { speichere("plan", wahl.d, {[wahl.s]: "g:" + id}); dlg.close(); },
-  weg: ({d, s}) => speichere("plan", d, {[s]: ""}),
+  weg: ({d, s}) => {
+    const wert = plan[d]?.[s] ?? "", heute = iso(new Date());
+    const name = wert.startsWith("g:") && gericht(wert.slice(2)).name;
+    const nochGeplant = Object.entries(plan).some(([tag, p]) => tag >= heute && ["a", "b"].some(f => p[f] === wert && (tag !== d || f !== s)));
+    speichere("plan", d, {[s]: ""});
+    if(!name || nochGeplant) return;
+    const zutaten = Object.entries(einkauf).filter(([, p]) => p.von === name && !p.erledigt && !p.weg);
+    zutaten.forEach(([id]) => speichere("einkauf", id, {weg: true}));
+    if(zutaten.length) toast(`${zutaten.length === 1 ? "1 Zutat" : `${zutaten.length} Zutaten`} von der Einkaufsliste entfernt`);
+  },
   detail: ({id}) => {
     const g = gericht(id);
     const tage = wochen().flat().slice(0, 8).map(d => {
@@ -456,7 +467,7 @@ const aktionen = {
           <textarea name="zubereitung" rows="8" maxlength="8000">${esc(g.zubereitung)}</textarea></label>
         <div class="zeile"><button class="haupt">Speichern</button>
         ${id ? `<button type="button" class="loeschen" data-a="loeschen" data-id="${esc(id)}">Löschen</button>` : ""}</div>
-      </form>`);
+      </form>`, '<button class="haupt oben" form="gericht">💾 Speichern</button>');
   },
   loeschen: ({id}) => {
     if(!confirm(`„${gericht(id).name}“ aus der Gerichteliste löschen?`)) return;

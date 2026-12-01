@@ -1,4 +1,4 @@
-const VERSION = "schmankerl-11";
+const VERSION = "schmankerl-12";
 const BILDER = "schmankerl-bilder"; // bleibt über Updates erhalten
 const SDK = ["app", "firestore", "auth"].map(m => `https://www.gstatic.com/firebasejs/12.12.1/firebase-${m}.js`);
 const ASSETS = ["./", "manifest.json", "logo.webp", "icons/icon-192.png", ...SDK];
