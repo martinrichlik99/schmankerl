@@ -62,7 +62,7 @@ dialog{width:min(560px,calc(100% - 20px));max-height:90dvh;border:1px solid var(
 dialog::backdrop{background:rgba(0,0,0,.55)}
 .zu{float:right;width:44px;height:44px;font-size:26px;margin:-6px -6px 0 0}
 #dlg-titel:focus{outline:none}
-.oben{float:right;min-height:40px;margin:-4px 8px 0 8px;padding:0 12px;font-size:15px}
+.oben{float:right;margin:-6px 8px 0}
 .fest{display:flow-root;position:sticky;top:-16px;z-index:1;background:var(--bg);margin:-16px -16px 0;padding:16px 16px 0}
 h2,h3,.wahl b{overflow-wrap:anywhere}
 .feld{display:block;margin-bottom:12px;font-weight:600}
@@ -467,7 +467,7 @@ const aktionen = {
           <textarea name="zubereitung" rows="8" maxlength="8000">${esc(g.zubereitung)}</textarea></label>
         <div class="zeile"><button class="haupt">Speichern</button>
         ${id ? `<button type="button" class="loeschen" data-a="loeschen" data-id="${esc(id)}">Löschen</button>` : ""}</div>
-      </form>`, '<button class="haupt oben" form="gericht">💾 Speichern</button>');
+      </form>`, '<button class="haupt oben" form="gericht">Speichern</button>');
   },
   loeschen: ({id}) => {
     if(!confirm(`„${gericht(id).name}“ aus der Gerichteliste löschen?`)) return;
