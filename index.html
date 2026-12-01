@@ -208,16 +208,18 @@ const ZAHL = String.raw`(?:\d+\s*)?[¼½¾⅓⅔⅛]|(?:\d+\s+)?\d+/\d+|[1-9]\d{
 const EINHEIT = String.raw`(?:kg|Kilo|dag|dkg|g|Gramm|ml|cl|l|Liter|EL|TL|KL|Stk\.?|Stück|Prisen?|Pkg\.?|Packung(?:en)?|Dosen?|Becher|Bund|Zehen?|Scheiben?|Tassen?|x)(?!\p{L})`;
 const BIS = String.raw`(?:\s*[-–]\s*|\s+bis\s+)`;
 const MENGE = new RegExp(String.raw`^(\s*(?:[-–•*]\s*)?)(${ZAHL})(?:((?:\s*${EINHEIT})?${BIS})(${ZAHL}))?(?!\d|[.,]\d|\s*%|-\p{L})`, "iu");
+const wert = z => {
+  const roh = /^[1-9]\d{0,2}(\.\d{3})+$/.test(z) ? z.replaceAll(".", "") : z.replace(",", ".");
+  return roh.replace(/[¼½¾⅓⅔⅛]/, c => " " + BRUCH[c]).trim().split(/\s+/)
+    .reduce((summe, teil) => { const [oben, unten = 1] = teil.split("/"); return summe + oben / unten; }, 0);
+};
+const zahlText = n => n.toLocaleString("de-AT", {maximumFractionDigits: n < 10 ? 2 : 0, useGrouping: false});
 function skaliere(zeile, faktor){
   if(faktor === 1) return zeile;
-  const rechne = z => {
-    const roh = /^[1-9]\d{0,2}(\.\d{3})+$/.test(z) ? z.replaceAll(".", "") : z.replace(",", ".");
-    const n = faktor * roh.replace(/[¼½¾⅓⅔⅛]/, c => " " + BRUCH[c]).trim().split(/\s+/)
-      .reduce((summe, teil) => { const [oben, unten = 1] = teil.split("/"); return summe + oben / unten; }, 0);
-    return n.toLocaleString("de-AT", {maximumFractionDigits: n < 10 ? 2 : 0, useGrouping: false});
-  };
+  const rechne = z => zahlText(faktor * wert(z));
   return zeile.replace(MENGE, (_, vor, von, strich, bis) => vor + rechne(von) + (bis ? strich + rechne(bis) : ""));
 }
+const MENGE_GANZ = new RegExp(String.raw`^(${ZAHL})\s*(${EINHEIT})?$`, "iu");
 const zeilen = text => (text ?? "").split("\n").map(z => z.trim()).filter(Boolean);
 const schrittListe = text => zeilen(text).map(z => z.replace(/^(\d+[.)]|[-–•*])\s+/, ""));
 
@@ -261,6 +263,7 @@ function kochEnde(){ koch = null; wach?.release(); wach = null; }
 function einkaufsliste(){
   if(einkaufFehlt) return void (app.innerHTML = "<h2>Einkaufsliste</h2><p>Noch nicht freigeschaltet: In Firebase fehlt die Regel für die Einkaufsliste.</p>");
   if(!document.getElementById("neu-posten")) app.innerHTML = `<h2>Einkaufsliste</h2>
+    <button class="neben" data-a="wocheEinkaufen">Zutaten der Woche holen</button>
     <form id="neu-posten" class="zeile"><input name="text" required pattern=".*\\S.*" maxlength="120" aria-label="Eigener Eintrag" placeholder="Eigener Eintrag"><button class="haupt">Dazu</button></form>
     <div id="posten"></div>`;
   const posten = Object.entries(einkauf).filter(([, p]) => (p.name || p.text) && !p.weg)
@@ -390,6 +393,24 @@ const aktionen = {
     haken.forEach((f, i) => { aufDieListe(f.nextElementSibling.textContent, i, gericht(id).name); f.checked = false; });
     zaehleHaken();
     meldung.textContent = `✓ ${haken.length} auf der Einkaufsliste`;
+  },
+  wocheEinkaufen: () => {
+    if(einkaufFehlt) return toast("Einkaufsliste noch nicht freigeschaltet");
+    const heute = iso(new Date());
+    const offen = new Set(Object.values(einkauf).filter(p => p.von && !p.erledigt && !p.weg).map(p => p.von));
+    const summen = new Map(), gerichte = new Set();
+    Object.entries(plan).filter(([tag]) => tag >= heute).flatMap(([, p]) => [p.a, p.b])
+      .filter(w => w?.startsWith("g:")).map(w => gericht(w.slice(2))).filter(g => g.name && !offen.has(g.name))
+      .forEach(g => { gerichte.add(g.name); zeilen(g.zutaten).forEach(z => {
+        const {name, menge} = teile(z), m = menge.match(MENGE_GANZ), einheit = m?.[2] ?? "";
+        const key = m || !menge ? `${name.toLowerCase()}|${einheit.toLowerCase()}` : crypto.randomUUID();
+        const alt = summen.get(key) ?? {name, einheit, menge, summe: m ? 0 : null, von: new Set()};
+        if(m) alt.summe += wert(m[1]);
+        summen.set(key, {...alt, von: alt.von.add(g.name)});
+      }); });
+    [...summen.values()].forEach((e, i) => speichere("einkauf", crypto.randomUUID(), {name: e.name,
+      menge: e.summe ? zahlText(e.summe) + (e.einheit && " " + e.einheit) : e.menge, von: [...e.von].join(", "), erledigt: false, ts: Date.now() + i}));
+    toast(summen.size ? `${summen.size} Zutaten von ${gerichte.size} Gerichten geholt` : "Nichts Neues im Plan");
   },
   aufraeumen: () => Object.entries(einkauf).filter(([, p]) => p.erledigt && !p.weg)
     .forEach(([id]) => speichere("einkauf", id, {weg: true})),
