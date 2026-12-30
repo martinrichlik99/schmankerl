@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Schmankerl">
 <meta name="theme-color" content="#9c2f1c">
 <style>
-:root{--bg:#f7f1e7;--karte:#fffdf9;--text:#2a1f18;--leise:#6f6055;--linie:#e6dacb;--rot:#9c2f1c;--auf-rot:#fff;--hell:#f1e4d3}
+:root{color-scheme:light dark;--bg:#f7f1e7;--karte:#fffdf9;--text:#2a1f18;--leise:#6f6055;--linie:#e6dacb;--rot:#9c2f1c;--auf-rot:#fff;--hell:#f1e4d3}
 @media (prefers-color-scheme:dark){:root{--bg:#1b1512;--karte:#27201b;--text:#f3ebe2;--leise:#b9aa9c;--linie:#43372e;--rot:#e4795f;--auf-rot:#1b1512;--hell:#362b23}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -189,7 +189,10 @@ function alle(){
 function zuletzt(id){
   const heute = iso(new Date());
   const letzter = Object.keys(plan).filter(d => d < heute && (plan[d].a === "g:"+id || plan[d].b === "g:"+id)).sort().pop();
-  if(!letzter) return "noch nie im Plan";
+  if(!letzter){
+    const geplant = Object.keys(plan).filter(d => d >= heute && (plan[d].a === "g:"+id || plan[d].b === "g:"+id)).sort()[0];
+    return !geplant ? "noch nie im Plan" : geplant === heute ? "heute geplant" : `geplant am ${datum(ausIso(geplant))}`;
+  }
   const n = Math.round((new Date(heute) - new Date(letzter)) / 864e5);
   if(n === 1) return "zuletzt gestern";
   if(n < 14) return `zuletzt vor ${n} Tagen`;
@@ -262,7 +265,12 @@ async function bleibWach(){
   if(hinweis) hinweis.textContent = sperre ? "🔆 Bildschirm bleibt an" : "Bildschirm kann sich ausschalten";
 }
 
-const ZEIT = /(\d+)(?:\s*[-–]\s*(\d+))?\s*(Min|Std)\p{L}*/iu;
+const SPANNE = `(${ZAHL})(?:${BIS}(${ZAHL}))?\\s*`;
+const ZEIT = new RegExp(String.raw`${SPANNE}(?:Stunden?|Std\.?|h)(?!\p{L})(?:\s*(?:und\s*)?(\d+)\s*Min)?|${SPANNE}Min(?:uten?)?(?!\p{L})`, "iu");
+function minuten(schritt){
+  const [, std, stdBis, plus = 0, min, minBis] = schritt.match(ZEIT) ?? [];
+  return Math.round(std ? wert(stdBis ?? std) * 60 + Number(plus) : min ? wert(minBis ?? min) : 0);
+}
 function zeigeTimer(){
   const box = document.getElementById("timer");
   if(!box) return;
@@ -272,7 +280,7 @@ function zeigeTimer(){
     if(!aus) tickTimer();
     return;
   }
-  const m = koch.schritte[koch.i].match(ZEIT), min = m && Number(m[2] ?? m[1]) * (/^s/i.test(m[3]) ? 60 : 1);
+  const min = minuten(koch.schritte[koch.i]);
   box.innerHTML = min ? `<button type="button" class="neben" data-a="timerStart" data-v="${min}">⏱ ${min} Min starten</button>` : "";
 }
 function tickTimer(){
@@ -286,6 +294,7 @@ function piep(){
   const a = koch.audio;
   [0, .4, .8].forEach(t => { const o = a.createOscillator(); o.connect(a.destination); o.frequency.value = 880; o.start(a.currentTime + t); o.stop(a.currentTime + t + .2); });
 }
+const timerAbbrechen = () => !(koch?.ende > Date.now()) || confirm("Der Timer läuft noch. Kochmodus trotzdem beenden?");
 function kochEnde(){ clearInterval(koch?.tick); koch?.audio?.close(); koch = null; wach?.release(); wach = null; }
 
 function einkaufsliste(){
@@ -308,6 +317,21 @@ const TEILE = new RegExp(String.raw`^((?:${ZAHL})(?:(?:\s*${EINHEIT})?${BIS}(?:$
 function teile(zeile){
   const text = zeile.replace(/^[-–•*]\s*/, ""), [, menge = "", name = text] = text.match(TEILE) ?? [];
   return {name, menge};
+}
+
+// anteile: {"<Tag><a|b>": {von, summe}}, damit ein Gericht wieder abgezogen werden kann; null = abgezogen
+function anteilText(anteile, einheit){
+  const werte = Object.values(anteile).filter(Boolean), summe = werte.reduce((s, a) => s + (a.summe ?? 0), 0);
+  return summe ? zahlText(summe) + (einheit && " " + einheit) : werte[0]?.fix ?? "";
+}
+function ohneAnteil(p, platz){
+  const alt = anteilText(p.anteile, p.einheit);
+  // In der App Einkaufen angehängte Mengen („500 g + 1x“) bleiben, ganz geänderte werden nicht angefasst
+  if(p.menge !== alt && !p.menge.startsWith(alt + " + ")) return null;
+  const extra = p.menge.slice(alt.length).replace(/^ \+ /, ""), anteile = {...p.anteile, [platz]: null};
+  const von = [...new Set(Object.values(anteile).filter(Boolean).map(a => a.von))].join(", ");
+  if(!von && !extra) return {weg: true};
+  return {anteile, von, menge: [anteilText(anteile, p.einheit), extra].filter(Boolean).join(" + ")};
 }
 
 const aufDieListe = (text, i = 0, von = "") => speichere("einkauf", crypto.randomUUID(), {...teile(text), von, erledigt: false, ts: Date.now() + i});
@@ -411,7 +435,7 @@ const aktionen = {
   naechste: () => { naechste = true; render(); },
   zu: () => {
     const offen = [...dlg.querySelectorAll("#gericht [name]")].some(geaendert);
-    if(!offen || confirm("Änderungen verwerfen?")) dlg.close();
+    if((!offen || confirm("Änderungen verwerfen?")) && timerAbbrechen()) dlg.close();
   },
   personen: ({v}) => {
     const anzeige = document.getElementById("personen");
@@ -433,20 +457,29 @@ const aktionen = {
   wocheEinkaufen: () => {
     if(einkaufFehlt) return toast("Einkaufsliste noch nicht freigeschaltet");
     const heute = iso(new Date());
-    const offen = new Set(Object.values(einkauf).filter(p => p.von && !p.erledigt && !p.weg).map(p => p.von));
-    const summen = new Map(), gerichte = new Set();
-    Object.entries(plan).filter(([tag]) => tag >= heute).flatMap(([, p]) => [p.a, p.b])
-      .filter(w => w?.startsWith("g:")).map(w => gericht(w.slice(2))).filter(g => g.name && !offen.has(g.name))
-      .forEach(g => { gerichte.add(g.name); zeilen(g.zutaten).forEach(z => {
-        const {name, menge} = teile(z), m = menge.match(MENGE_GANZ), einheit = m?.[2] ?? "";
+    const offen = Object.values(einkauf).filter(p => p.von && !p.anteile && !p.erledigt && !p.weg).map(p => `, ${p.von}, `);
+    const posten = new Map();
+    let gerichte = 0, ohneRezept = 0;
+    Object.entries(plan).filter(([tag]) => tag >= heute).forEach(([tag, p]) => ["a", "b"].forEach(s => {
+      if(!p[s]?.startsWith("g:") || p["geholt_" + s] === p[s]) return;
+      const g = gericht(p[s].slice(2)), zutaten = zeilen(g.zutaten);
+      if(!zutaten.length) return ohneRezept++;
+      speichere("plan", tag, {["geholt_" + s]: p[s]});
+      if(offen.some(von => von.includes(`, ${g.name}, `))) return;
+      gerichte++;
+      zutaten.forEach(z => {
+        const {name, menge} = teile(z), m = menge.match(MENGE_GANZ), einheit = m?.[2] ?? "", platz = tag + s;
         const key = m || !menge ? `${name.toLowerCase()}|${einheit.toLowerCase()}` : crypto.randomUUID();
-        const alt = summen.get(key) ?? {name, einheit, menge, summe: m ? 0 : null, von: new Set()};
-        if(m) alt.summe += wert(m[1]);
-        summen.set(key, {...alt, von: alt.von.add(g.name)});
-      }); });
-    [...summen.values()].forEach((e, i) => speichere("einkauf", crypto.randomUUID(), {name: e.name,
-      menge: e.summe ? zahlText(e.summe) + (e.einheit && " " + e.einheit) : e.menge, von: [...e.von].join(", "), erledigt: false, ts: Date.now() + i}));
-    toast(summen.size ? `${summen.size} Zutaten von ${gerichte.size} Gerichten geholt` : "Nichts Neues im Plan");
+        const e = posten.get(key) ?? {name, einheit, anteile: {}};
+        e.anteile[platz] = m ? {von: g.name, summe: (e.anteile[platz]?.summe ?? 0) + wert(m[1])} : e.anteile[platz] ?? {von: g.name, fix: menge};
+        posten.set(key, e);
+      });
+    }));
+    [...posten.values()].forEach((e, i) => speichere("einkauf", crypto.randomUUID(), {...e, menge: anteilText(e.anteile, e.einheit),
+      von: [...new Set(Object.values(e.anteile).map(a => a.von))].join(", "), erledigt: false, ts: Date.now() + i}));
+    const zahl = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
+    toast((posten.size ? `${zahl(posten.size, "Zutat", "Zutaten")} von ${zahl(gerichte, "Gericht", "Gerichten")} geholt` : "Nichts Neues im Plan")
+      + (ohneRezept ? ` · ${zahl(ohneRezept, "Gericht", "Gerichte")} ohne Zutaten` : ""));
   },
   aufraeumen: () => Object.entries(einkauf).filter(([, p]) => p.erledigt && !p.weg)
     .forEach(([id]) => speichere("einkauf", id, {weg: true})),
@@ -472,6 +505,7 @@ const aktionen = {
   schritt: ({v}) => {
     const i = koch.i + Number(v), {id} = koch;
     if(i < koch.schritte.length){ koch.i = i; return zeigeSchritt(); }
+    if(!timerAbbrechen()) return;
     kochEnde();
     aktionen.detail({id});
   },
@@ -494,11 +528,12 @@ const aktionen = {
     const wert = plan[d]?.[s] ?? "", heute = iso(new Date());
     const name = wert.startsWith("g:") && gericht(wert.slice(2)).name;
     const nochGeplant = Object.entries(plan).some(([tag, p]) => tag >= heute && ["a", "b"].some(f => p[f] === wert && (tag !== d || f !== s)));
-    speichere("plan", d, {[s]: ""});
-    if(!name || nochGeplant) return;
-    const zutaten = Object.entries(einkauf).filter(([, p]) => p.von === name && !p.erledigt && !p.weg);
-    zutaten.forEach(([id]) => speichere("einkauf", id, {weg: true}));
-    if(zutaten.length) toast(`${zutaten.length === 1 ? "1 Zutat" : `${zutaten.length} Zutaten`} von der Einkaufsliste entfernt`);
+    speichere("plan", d, {[s]: "", ["geholt_" + s]: ""});
+    if(!name) return;
+    const zutaten = Object.entries(einkauf).filter(([, p]) => p.von && !p.erledigt && !p.weg).map(([id, p]) =>
+      [id, p.anteile ? p.anteile[d + s] && ohneAnteil(p, d + s) : p.von === name && !nochGeplant && {weg: true}]).filter(([, neu]) => neu);
+    zutaten.forEach(([id, neu]) => speichere("einkauf", id, neu));
+    if(zutaten.length) toast(`Einkaufsliste angepasst: ${zutaten.length === 1 ? "1 Zutat" : `${zutaten.length} Zutaten`}`);
   },
   detail: ({id}) => {
     const g = gericht(id);
@@ -598,6 +633,8 @@ document.addEventListener("submit", async e => {
       .filter(f => !id || geaendert(f)).map(f => [f.name, f.value.trim()]));
     const url = await neuesBild;
     if(!form.isConnected || !dlg.open) return;
+    if(daten.name && alle().some(g => g.id !== id && g.name.toLowerCase() === daten.name.toLowerCase())
+      && !confirm(`„${daten.name}“ gibt es schon. Trotzdem speichern?`)) return;
     dlg.close();
     if(url) daten.bild = url;
     if(!Object.keys(daten).length) return;
